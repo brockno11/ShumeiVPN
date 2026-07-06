@@ -20,65 +20,86 @@ Add-Type -AssemblyName System.Drawing
 
 $script:AppRoot = Split-Path -Parent $PSCommandPath
 $script:UserConfigPath = Join-Path $script:AppRoot 'shumei-config.json'
+$script:ConfigReady = $false
 
 function Load-ShumeiConfig {
     $cfg = $null
     if (Test-Path $script:UserConfigPath) {
         try {
             $cfg = Get-Content -Raw -Encoding UTF8 $script:UserConfigPath | ConvertFrom-Json
+            if ($cfg.username -and $cfg.username -ne 'your-username') { return $cfg }
         } catch {}
     }
-    if (-not $cfg -or -not $cfg.username) {
-        [Windows.Forms.MessageBox]::Show(
-            '未找到用户配置。请先运行 Import-ShumeiConfig.ps1 导入向导来配置 VPN。',
-            'ShumeiVPN - 首次使用',
-            'OK', 'Information')
-        $importScript = Join-Path $script:AppRoot 'Import-ShumeiConfig.ps1'
-        if (Test-Path $importScript) {
-            Start-Process powershell.exe "-NoProfile -ExecutionPolicy Bypass -File `"$importScript`"" -Verb RunAs
-        }
-        exit
-    }
-    return $cfg
+    return $null
 }
 
-$script:UserConfig = Load-ShumeiConfig
-$script:UserName = $script:UserConfig.username
+function Reload-Config {
+    $cfg = Load-ShumeiConfig
+    if (-not $cfg) { return $false }
+    $script:UserConfig = $cfg
+    $script:UserName = $cfg.username
+    $script:ServiceName = if ($cfg.openvpn.service_name) { $cfg.openvpn.service_name } else { 'OpenVPNService' }
+    $script:InteractiveServiceName = if ($cfg.openvpn.interactive_service_name) { $cfg.openvpn.interactive_service_name } else { 'OpenVPNServiceInteractive' }
+    $script:ConfigPath = Build-OvpnPath
+    $script:LogCandidates = Build-LogCandidates
+    $script:ConfigReady = $true
+    return $true
+}
 
 function Expand-ConfigPath($pattern) {
-    $s = $pattern.Replace('{username}', $script:UserName).Replace('{userprofile}', $env:USERPROFILE)
-    return $s
+    if (-not $script:ConfigReady) { return $pattern }
+    return $pattern.Replace('{username}', $script:UserName).Replace('{userprofile}', $env:USERPROFILE)
 }
 
 function Build-OvpnPath {
-    $dir = $script:UserConfig.openvpn.config_auto_dir
-    if ($dir) { return Join-Path $dir "$($script:UserName).ovpn" }
-    return "C:\Program Files\OpenVPN\config-auto\$($script:UserName).ovpn"
+    if ($script:ConfigReady -and $script:UserConfig.openvpn.config_auto_dir) {
+        return Join-Path $script:UserConfig.openvpn.config_auto_dir "$($script:UserName).ovpn"
+    }
+    return "C:\Program Files\OpenVPN\config-auto\unknown.ovpn"
 }
 
 function Build-AuthPath {
-    $dir = $script:UserConfig.openvpn.config_auto_dir
-    if ($dir) { return Join-Path $dir "$($script:UserName).auth" }
-    return "C:\Program Files\OpenVPN\config-auto\$($script:UserName).auth"
+    if ($script:ConfigReady -and $script:UserConfig.openvpn.config_auto_dir) {
+        return Join-Path $script:UserConfig.openvpn.config_auto_dir "$($script:UserName).auth"
+    }
+    return "C:\Program Files\OpenVPN\config-auto\unknown.auth"
 }
 
 function Build-LogCandidates {
     $candidates = New-Object System.Collections.Generic.List[string]
-    $cfgDirs = $script:UserConfig.openvpn.log_dirs
+    $cfgDirs = if ($script:ConfigReady) { $script:UserConfig.openvpn.log_dirs } else { $null }
     if ($cfgDirs) {
         foreach ($dir in $cfgDirs) {
-            $expanded = Expand-ConfigPath $dir
+            $expanded = $dir.Replace('{username}', $script:UserName).Replace('{userprofile}', $env:USERPROFILE)
             $candidates.Add((Join-Path $expanded "$($script:UserName).log"))
         }
     } else {
-        $candidates.Add("C:\ProgramData\OpenVPN\Log\$($script:UserName).log")
-        $candidates.Add("$env:USERPROFILE\OpenVPN\log\$($script:UserName).log")
+        $candidates.Add("C:\ProgramData\OpenVPN\Log\unknown.log")
+        $candidates.Add("$env:USERPROFILE\OpenVPN\log\unknown.log")
     }
     return $candidates.ToArray()
 }
 
-$script:ServiceName = if ($script:UserConfig.openvpn.service_name) { $script:UserConfig.openvpn.service_name } else { 'OpenVPNService' }
-$script:InteractiveServiceName = if ($script:UserConfig.openvpn.interactive_service_name) { $script:UserConfig.openvpn.interactive_service_name } else { 'OpenVPNServiceInteractive' }
+function Set-DefaultConfigVars {
+    $script:UserConfig = $null
+    $script:UserName = ''
+    $script:ServiceName = 'OpenVPNService'
+    $script:InteractiveServiceName = 'OpenVPNServiceInteractive'
+    $script:ConfigPath = ''
+    $script:LogCandidates = @()
+    $script:ConfigReady = $false
+}
+
+$script:UserConfig = Load-ShumeiConfig
+if ($script:UserConfig) {
+    $script:UserName = $script:UserConfig.username
+    $script:ConfigReady = $true
+} else {
+    Set-DefaultConfigVars
+}
+
+$script:ServiceName = if ($script:ConfigReady -and $script:UserConfig.openvpn.service_name) { $script:UserConfig.openvpn.service_name } else { 'OpenVPNService' }
+$script:InteractiveServiceName = if ($script:ConfigReady -and $script:UserConfig.openvpn.interactive_service_name) { $script:UserConfig.openvpn.interactive_service_name } else { 'OpenVPNServiceInteractive' }
 $script:ConfigPath = Build-OvpnPath
 $script:RepairScript = Join-Path $script:AppRoot 'repair-company-openvpn.ps1'
 $script:SitesPath = Join-Path $script:AppRoot 'company-vpn-sites.json'
@@ -1261,6 +1282,7 @@ $remoteCheckButton = New-Button '检测入口 TCP' 112 { Test-Remotes } $true
 [void]$toolButtons.Controls.Add($remoteCheckButton)
 [void]$toolButtons.Controls.Add((New-Button '打开软件目录' 112 { Start-Process explorer.exe $script:AppRoot }))
 [void]$toolButtons.Controls.Add((New-Button '运行自检' 90 { Start-Process powershell.exe "-NoProfile -ExecutionPolicy Bypass -File `"$script:AppRoot\ShumeiVPN-selfcheck.ps1`"" }))
+[void]$toolButtons.Controls.Add((New-Button '重新导入配置' 112 { Clear-ImportFiles; Show-ImportPanel }))
 [void]$toolButtons.Controls.Add((New-Button '导出诊断' 90 { Export-DiagnosticReport }))
 
 function Refresh-ToolBox {
@@ -1462,13 +1484,269 @@ $pollTimer.Start()
 
 $form.Add_Shown({
     Apply-ResponsiveLayout
-    Refresh-SitesTable $false
-    Refresh-RoutesTable
-    Refresh-ToolBox
-    Refresh-LogList $true
-    Refresh-LogView $true
-    Refresh-Status
+    if ($script:ConfigReady) {
+        Refresh-SitesTable $false
+        Refresh-RoutesTable
+        Refresh-ToolBox
+        Refresh-LogList $true
+        Refresh-LogView $true
+        Refresh-Status
+    } else {
+        Show-ImportPanel
+    }
 })
+
+# ========== 导入配置面板（首次使用 / 重新导入）==========
+
+$script:ImportSourceFiles = New-Object System.Collections.Generic.List[string]
+
+function Add-ImportFiles($paths) {
+    foreach ($p in $paths) {
+        if (Test-Path $p -PathType Container) {
+            Get-ChildItem -Path $p -Include '*.crt','*.key','*.ovpn','*.pem' -File -ErrorAction SilentlyContinue |
+                ForEach-Object { if (-not $script:ImportSourceFiles.Contains($_.FullName)) { $script:ImportSourceFiles.Add($_.FullName) } }
+        } elseif (Test-Path $p -PathType Leaf) {
+            if (-not $script:ImportSourceFiles.Contains($p)) { $script:ImportSourceFiles.Add($p) }
+        }
+    }
+    Refresh-ImportFileList
+}
+
+function Clear-ImportFiles {
+    $script:ImportSourceFiles.Clear()
+    Refresh-ImportFileList
+    if ($importDetectLabel) { $importDetectLabel.Text = '' }
+    if ($importUserBox) { $importUserBox.Text = '' }
+}
+
+function Refresh-ImportFileList {
+    if (-not $importFileList) { return }
+    $importFileList.Items.Clear()
+    $hasCa = $false; $hasTa = $false; $hasUserCrt = $false; $hasUserKey = $false
+    $detectedUser = ''
+
+    foreach ($f in $script:ImportSourceFiles) {
+        $name = Split-Path -Leaf $f
+        $icon = ''
+        $lc = $name.ToLower()
+        if ($lc -eq 'ca.crt') { $icon = '✓'; $hasCa = $true }
+        elseif ($lc -eq 'ta.key') { $icon = '✓'; $hasTa = $true }
+        elseif ($lc.EndsWith('.crt')) {
+            $icon = '✓'; $hasUserCrt = $true
+            $det = [IO.Path]::GetFileNameWithoutExtension($name)
+            if ($det -and $det -ne 'ca') { $detectedUser = $det }
+        }
+        elseif ($lc.EndsWith('.key') -and $lc -ne 'ta.key') {
+            $icon = '✓'; $hasUserKey = $true
+        }
+        elseif ($lc.EndsWith('.ovpn')) { $icon = '✓' }
+        [void]$importFileList.Items.Add("$icon  $name  ($f)")
+    }
+
+    if ($detectedUser) {
+        if ($importDetectLabel) { $importDetectLabel.Text = "检测到用户名: $detectedUser"; $importDetectLabel.ForeColor = $Colors.Green }
+        if ($importUserBox -and [string]::IsNullOrWhiteSpace($importUserBox.Text)) { $importUserBox.Text = $detectedUser }
+    }
+    $found = @($hasCa, $hasTa, $hasUserCrt, $hasUserKey | Where-Object { $_ }).Count
+    if ($importStatus) { $importStatus.Text = "已选择 $($importFileList.Items.Count) 个文件 (必要文件: $found/4)"; $importStatus.ForeColor = if ($found -eq 4) { $Colors.Green } else { $Colors.Muted } }
+    $importFileList.Refresh()
+}
+
+function Do-ImportConfig {
+    $username = if ($importUserBox) { $importUserBox.Text.Trim() } else { '' }
+    $password = if ($importPassBox) { $importPassBox.Text } else { '' }
+    if (-not $username) { if ($importStatus) { $importStatus.Text = '请输入用户名'; $importStatus.ForeColor = $Colors.Red }; return }
+
+    if ($importStatus) { $importStatus.Text = '正在导入配置...'; $importStatus.ForeColor = $Colors.Ink }
+    if ($importBtn) { $importBtn.Enabled = $false; $importBtn.Text = '导入中...' }
+
+    try {
+        $configAutoDir = 'C:\Program Files\OpenVPN\config-auto'
+        New-Item -ItemType Directory -Force -Path $configAutoDir | Out-Null
+
+        $fileMap = @{}
+        foreach ($f in $script:ImportSourceFiles) {
+            $name = Split-Path -Leaf $f
+            $lc = $name.ToLower()
+            if ($lc -eq 'ca.crt') { $fileMap['ca.crt'] = $f }
+            elseif ($lc -eq 'ta.key') { $fileMap['ta.key'] = $f }
+            elseif ($lc.EndsWith('.crt') -and $lc -ne 'ca.crt') { $fileMap['user.crt'] = $f }
+            elseif ($lc.EndsWith('.key') -and $lc -ne 'ta.key') { $fileMap['user.key'] = $f }
+        }
+
+        $missing = @()
+        foreach ($k in @('ca.crt','ta.key','user.crt','user.key')) {
+            if (-not $fileMap.ContainsKey($k)) { $missing += $k }
+        }
+        if ($missing.Count -gt 0) {
+            if ($importStatus) { $importStatus.Text = "缺少文件: $($missing -join ', ')"; $importStatus.ForeColor = $Colors.Red }
+            if ($importBtn) { $importBtn.Enabled = $true; $importBtn.Text = '开始导入' }
+            return
+        }
+
+        Copy-Item $fileMap['ca.crt'] (Join-Path $configAutoDir 'ca.crt') -Force
+        Copy-Item $fileMap['ta.key'] (Join-Path $configAutoDir 'ta.key') -Force
+        Copy-Item $fileMap['user.crt'] (Join-Path $configAutoDir "$username.crt") -Force
+        Copy-Item $fileMap['user.key'] (Join-Path $configAutoDir "$username.key") -Force
+
+        $remotes = @(
+            @{ host = 'openv.fengkongcloud.cn'; port = 65001 },
+            @{ host = '111.204.21.153'; port = 65001 }
+        )
+        $ovpnLines = @(
+            'client','dev tun','proto tcp','resolv-retry infinite','nobind'
+        )
+        foreach ($r in $remotes) { $ovpnLines += "remote $($r.host) $($r.port)" }
+        $ovpnLines += @(
+            'comp-lzo no','allow-compression asym',
+            'ca ca.crt',"cert $username.crt","key $username.key",
+            'tls-auth ta.key 1','keepalive 10 120','persist-key','persist-tun',
+            'verb 5','cipher AES-256-CBC','data-ciphers AES-256-CBC',
+            'data-ciphers-fallback AES-256-CBC','route-method exe','route-delay 2',
+            "auth-user-pass $username.auth"
+        )
+        Set-Content -Path (Join-Path $configAutoDir "$username.ovpn") -Value ($ovpnLines -join [Environment]::NewLine) -Encoding ASCII
+
+        if ($password) {
+            "$username`n$password" | Set-Content -Path (Join-Path $configAutoDir "$username.auth") -Encoding ASCII
+        }
+
+        $config = [pscustomobject]@{
+            version = '1.0'
+            username = $username
+            openvpn = [pscustomobject]@{
+                install_path = 'C:\Program Files\OpenVPN'
+                config_auto_dir = $configAutoDir
+                template_ovpn = 'config\.ovpn'
+                service_name = 'OpenVPNService'
+                interactive_service_name = 'OpenVPNServiceInteractive'
+                remotes = @($remotes)
+                log_dirs = @('C:\ProgramData\OpenVPN\Log','{userprofile}\OpenVPN\log','C:\Program Files\OpenVPN\log','C:\Program Files\OpenVPN\logs')
+            }
+            company = [pscustomobject]@{ sites_file = 'company-vpn-sites.json' }
+            route_cleanup = @()
+        }
+        $config | ConvertTo-Json -Depth 6 | Set-Content -Path $script:UserConfigPath -Encoding UTF8
+
+        Set-Service OpenVPNService -StartupType Automatic -ErrorAction SilentlyContinue
+        try { Stop-Service OpenVPNServiceInteractive -Force -ErrorAction SilentlyContinue } catch {}
+        Restart-Service OpenVPNService -Force -ErrorAction SilentlyContinue
+
+        if (Reload-Config) {
+            if ($importStatus) { $importStatus.Text = '配置导入成功！正在加载主界面...'; $importStatus.ForeColor = $Colors.Green }
+            Start-Sleep -Seconds 1
+            Hide-ImportPanel
+            Refresh-SitesTable $false
+            Refresh-RoutesTable
+            Refresh-ToolBox
+            Refresh-LogList $true
+            Refresh-LogView $true
+            Refresh-Status
+        }
+    } catch {
+        if ($importStatus) { $importStatus.Text = "导入失败: $_"; $importStatus.ForeColor = $Colors.Red }
+        if ($importBtn) { $importBtn.Enabled = $true; $importBtn.Text = '开始导入' }
+    }
+}
+
+function Show-ImportPanel {
+    if (-not $importPanel) { return }
+    $header.Visible = $false
+    foreach ($card in $metricCards) { $card.Visible = $false }
+    $contentSplit.Visible = $false
+    $importPanel.Visible = $true
+    $importPanel.BringToFront()
+    $form.AutoScroll = $false
+    $importPanel.Size = New-Object Drawing.Size($form.ClientSize.Width, $form.ClientSize.Height)
+    if ($importBtn) { $importBtn.Enabled = $true; $importBtn.Text = '开始导入' }
+    if ($importStatus) { $importStatus.Text = '请选择公司邮件中收到的 OpenVPN 配置文件（ca.crt、ta.key、.crt、.key），支持多选文件或整个文件夹' }
+}
+
+function Hide-ImportPanel {
+    if (-not $importPanel) { return }
+    $importPanel.Visible = $false
+    $header.Visible = $true
+    foreach ($card in $metricCards) { $card.Visible = $true }
+    $contentSplit.Visible = $true
+    $form.AutoScroll = $true
+    Apply-ResponsiveLayout
+}
+
+$importPanel = New-Object Windows.Forms.Panel
+$importPanel.Location = New-Object Drawing.Point(0, 0)
+$importPanel.Size = New-Object Drawing.Size(920, 650)
+$importPanel.BackColor = $Colors.Bg
+$importPanel.Visible = $false
+$form.Controls.Add($importPanel)
+
+$importTitle = New-Label 'ShumeiVPN - 导入配置' 40 30 500 36 20 $true $Colors.Ink
+$importPanel.Controls.Add($importTitle)
+$importSubtitle = New-Label '请导入公司邮件中收到的 OpenVPN 配置文件，支持多选文件或选中整个文件夹。' 40 70 700 24 10 $false $Colors.Muted
+$importPanel.Controls.Add($importSubtitle)
+
+$importFileList = New-Object Windows.Forms.ListBox
+$importFileList.Location = New-Object Drawing.Point(40, 110)
+$importFileList.Size = New-Object Drawing.Size(740, 160)
+$importFileList.Font = New-Object Drawing.Font('Consolas', 9.5)
+$importFileList.BackColor = [Drawing.Color]::White
+$importFileList.BorderStyle = 'FixedSingle'
+$importFileList.HorizontalScrollbar = $true
+$importPanel.Controls.Add($importFileList)
+
+$importBtnAddFiles = New-PrimaryButton '添加文件...' 110 {
+    $dialog = New-Object Windows.Forms.OpenFileDialog
+    $dialog.Title = '选择 OpenVPN 配置文件'
+    $dialog.Filter = 'OpenVPN 文件 (*.crt;*.key;*.ovpn;*.pem)|*.crt;*.key;*.ovpn;*.pem|所有文件 (*.*)|*.*'
+    $dialog.Multiselect = $true
+    if ($dialog.ShowDialog() -eq 'OK') { Add-ImportFiles $dialog.FileNames }
+}
+$importBtnAddFiles.Location = New-Object Drawing.Point(40, 280)
+$importPanel.Controls.Add($importBtnAddFiles)
+
+$importBtnAddFolder = New-SecondaryButton '添加文件夹...' 120 {
+    $dialog = New-Object Windows.Forms.FolderBrowserDialog
+    $dialog.Description = '选择包含 OpenVPN 配置文件的文件夹'
+    if ($dialog.ShowDialog() -eq 'OK') { Add-ImportFiles @($dialog.SelectedPath) }
+}
+$importBtnAddFolder.Location = New-Object Drawing.Point(160, 280)
+$importPanel.Controls.Add($importBtnAddFolder)
+
+$importBtnClear = New-SecondaryButton '清除' 70 { Clear-ImportFiles }
+$importBtnClear.Location = New-Object Drawing.Point(290, 280)
+$importPanel.Controls.Add($importBtnClear)
+
+$importDetectLabel = New-Label '' 40 330 700 22 10 $true $Colors.Green
+$importPanel.Controls.Add($importDetectLabel)
+
+$importPanel.Controls.Add((New-Label '用户名' 40 370 60 22 10 $true $Colors.Muted))
+$importUserBox = New-Object Windows.Forms.TextBox
+$importUserBox.Location = New-Object Drawing.Point(110, 366)
+$importUserBox.Size = New-Object Drawing.Size(220, 30)
+$importUserBox.Font = New-Font 11 $false
+$importPanel.Controls.Add($importUserBox)
+
+$importPanel.Controls.Add((New-Label '密码 (选填)' 370 370 80 22 10 $true $Colors.Muted))
+$importPassBox = New-Object Windows.Forms.TextBox
+$importPassBox.Location = New-Object Drawing.Point(460, 366)
+$importPassBox.Size = New-Object Drawing.Size(200, 30)
+$importPassBox.Font = New-Font 11 $false
+$importPassBox.UseSystemPasswordChar = $true
+$importPanel.Controls.Add($importPassBox)
+
+$importShowPass = New-Object Windows.Forms.CheckBox
+$importShowPass.Text = '显示'
+$importShowPass.Location = New-Object Drawing.Point(665, 368)
+$importShowPass.Size = New-Object Drawing.Size(55, 24)
+$importShowPass.BackColor = [Drawing.Color]::Transparent
+$importShowPass.Add_CheckedChanged({ $importPassBox.UseSystemPasswordChar = -not $importShowPass.Checked })
+$importPanel.Controls.Add($importShowPass)
+
+$importStatus = New-Label '请选择公司邮件中收到的 OpenVPN 配置文件（ca.crt、ta.key、.crt、.key），支持多选文件或整个文件夹' 40 420 740 40 9 $false $Colors.Muted
+$importPanel.Controls.Add($importStatus)
+
+$importBtn = New-PrimaryButton '开始导入' 130 { Do-ImportConfig }
+$importBtn.Location = New-Object Drawing.Point(40, 470)
+$importPanel.Controls.Add($importBtn)
 
 [void]$form.ShowDialog()
 
