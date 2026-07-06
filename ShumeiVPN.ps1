@@ -1628,14 +1628,21 @@ function Do-ImportConfig {
         }
         $config | ConvertTo-Json -Depth 6 | Set-Content -Path $script:UserConfigPath -Encoding UTF8
 
-        Set-Service OpenVPNService -StartupType Automatic -ErrorAction SilentlyContinue
-        try { Stop-Service OpenVPNServiceInteractive -Force -ErrorAction SilentlyContinue } catch {}
-        Restart-Service OpenVPNService -Force -ErrorAction SilentlyContinue
+        $ovpnSvc = Get-Service OpenVPNService -ErrorAction SilentlyContinue
+        if ($ovpnSvc) {
+            Set-Service OpenVPNService -StartupType Automatic -ErrorAction SilentlyContinue
+            try { Stop-Service OpenVPNServiceInteractive -Force -ErrorAction SilentlyContinue } catch {}
+            Restart-Service OpenVPNService -Force -ErrorAction SilentlyContinue
+        }
 
         if (Reload-Config) {
-            if ($importStatus) { $importStatus.Text = '配置导入成功！正在加载主界面...'; $importStatus.ForeColor = $Colors.Green }
+            if ($ovpnSvc) {
+                if ($importStatus) { $importStatus.Text = '配置导入成功！正在加载主界面...'; $importStatus.ForeColor = $Colors.Green }
+            } else {
+                if ($importStatus) { $importStatus.Text = '配置文件已保存。请先安装 OpenVPN（运行 Setup.bat 或手动安装）'; $importStatus.ForeColor = $Colors.Amber }
+            }
             Start-Sleep -Seconds 1
-            Hide-ImportPanel
+            if ($ovpnSvc) { Hide-ImportPanel }
             Refresh-SitesTable $false
             Refresh-RoutesTable
             Refresh-ToolBox

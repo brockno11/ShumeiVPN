@@ -44,3 +44,9 @@ Desktop.ini
 
 # 用户配置（包含用户名等个人信息，模板文件 shumei-config.example.json 在仓库中）
 shumei-config.json
+
+# 分发目录
+dist/
+
+# 打包的 OpenVPN 安装程序（太大，不纳入版本管理）
+tools/openvpn-install.exe
