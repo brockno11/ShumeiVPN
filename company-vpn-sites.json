@@ -1,0 +1,30 @@
+[
+  {
+    "name": "管理后台",
+    "url": "https://admin.ishumei.com/"
+  },
+  {
+    "name": "Jira",
+    "url": "http://jira.ishumei.com/secure/Dashboard.jspa"
+  },
+  {
+    "name": "Confluence",
+    "url": "http://cf.ishumei.com/"
+  },
+  {
+    "name": "GitLab",
+    "url": "https://gitlab.ishumei.com/"
+  },
+  {
+    "name": "Jenkins",
+    "url": "https://jenkins.ishumei.com/"
+  },
+  {
+    "name": "Grafana",
+    "url": "https://grafana.ishumei.com/"
+  },
+  {
+    "name": "BI",
+    "url": "http://bi.ishumei.com/"
+  }
+]

@@ -1,0 +1,41 @@
+# 证书和密钥
+*.crt
+*.key
+*.pem
+*.p12
+*.pfx
+*.cer
+
+# 认证文件
+*.auth
+
+# OpenVPN 配置文件（包含 remote 地址等敏感信息）
+*.ovpn
+
+# 编译产物
+ShumeiVPN.exe
+
+# 诊断报告
+ShumeiVPN-diagnostic-*.txt
+
+# 临时文件
+*.tmp
+*.temp
+*~
+
+# Windows 系统文件
+Thumbs.db
+Desktop.ini
+
+# 敏感目录
+**/repair-backups/
+
+# IDE 文件
+.vs/
+.vscode/
+*.sln
+*.csproj
+
+# 备份文件
+*.bak
+*.backup
