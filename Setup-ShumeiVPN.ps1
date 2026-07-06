@@ -89,7 +89,7 @@ function Set-StepStatus($stepLabel, $status, $ok = $true) {
 function Install-OpenVpn {
     $bundled = Join-Path $script:AppRoot 'tools\openvpn-install.exe'
     if (Test-Path $bundled) {
-        $status.Text = '正在安装 OpenVPN (静默模式)...'
+        $status.Text = '正在安装 数美VPN (静默模式)...'
         $status.Refresh()
         Start-Process $bundled -ArgumentList '/S' -Wait -NoNewWindow
         Start-Sleep -Seconds 5
@@ -100,20 +100,20 @@ function Install-OpenVpn {
     }
 
     $msgLines = @()
-    $msgLines += 'OpenVPN 未安装。'
+    $msgLines += '数美VPN 未安装。'
     $msgLines += ''
-    $msgLines += '请手动下载并安装 OpenVPN：'
+    $msgLines += '请手动下载并安装 数美VPN：'
     $msgLines += '  1. 打开浏览器访问 https://openvpn.net/community-downloads/'
     $msgLines += '  2. 下载 Windows 版本安装程序'
     $msgLines += '  3. 运行安装程序，使用默认选项'
     $msgLines += '  4. 安装完成后，回到此窗口点击"启动 ShumeiVPN"'
     $msgLines += ''
-    $msgLines += "或者，将公司邮件中的 OpenVPN 安装程序复制到："
+    $msgLines += "或者，将公司邮件中的 数美VPN 安装程序复制到："
     $msgLines += "  $script:AppRoot\tools\openvpn-install.exe"
     $msgLines += '然后再次运行本程序 (Setup.bat)。'
     $downloadMsg = $msgLines -join [Environment]::NewLine
 
-    [Windows.Forms.MessageBox]::Show($downloadMsg, '需要 OpenVPN', 'OK', 'Information')
+    [Windows.Forms.MessageBox]::Show($downloadMsg, '需要 数美VPN', 'OK', 'Information')
     return $false
 }
 
@@ -137,7 +137,7 @@ if (Test-Path $logoPath) {
 }
 
 $form.Controls.Add((New-Label 'ShumeiVPN 一键安装' 96 28 400 30 18 $true $Colors.Ink))
-$form.Controls.Add((New-Label '自动检测、安装 OpenVPN 并导入你的配置文件' 96 60 500 22 9 $false $Colors.Muted))
+$form.Controls.Add((New-Label '自动检测、安装 数美VPN 并导入你的配置文件' 96 60 500 22 9 $false $Colors.Muted))
 
 $cardPanel = New-Object Windows.Forms.Panel
 $cardPanel.Location = New-Object Drawing.Point(30, 110)
@@ -148,13 +148,13 @@ $form.Controls.Add($cardPanel)
 $cardPanel.Controls.Add((New-Label '安装进度' 24 16 200 24 12 $true $Colors.Ink))
 
 $y = 54
-$step1Label = New-Label '⏳ 检测 OpenVPN 安装状态...' 30 $y 500 24 10 $false $Colors.Ink
+$step1Label = New-Label '⏳ 检测 数美VPN 安装状态...' 30 $y 500 24 10 $false $Colors.Ink
 $cardPanel.Controls.Add($step1Label)
 
 $step2Label = New-Label '  -  导入用户配置文件' 30 ($y + 40) 500 24 10 $false $Colors.Muted
 $cardPanel.Controls.Add($step2Label)
 
-$step3Label = New-Label '  -  配置 OpenVPN 服务' 30 ($y + 74) 500 24 10 $false $Colors.Muted
+$step3Label = New-Label '  -  配置 数美VPN 服务' 30 ($y + 74) 500 24 10 $false $Colors.Muted
 $cardPanel.Controls.Add($step3Label)
 
 $step4Label = New-Label '  -  完成设置' 30 ($y + 108) 500 24 10 $false $Colors.Muted
@@ -180,16 +180,16 @@ $btnPanel.FlowDirection = 'RightToLeft'
 $btnPanel.WrapContents = $false
 $form.Controls.Add($btnPanel)
 
-$installOvnBtn = New-PrimaryButton '安装 OpenVPN' 140 {
-    $status.Text = '正在安装 OpenVPN...'
+$installOvnBtn = New-PrimaryButton '安装 数美VPN' 140 {
+    $status.Text = '正在安装 数美VPN...'
     $status.Refresh()
     $installOvnBtn.Enabled = $false
     if (Install-OpenVpn) {
-        Set-StepStatus $step1Label '✓  OpenVPN 已安装' $true
+        Set-StepStatus $step1Label '✓  数美VPN 已安装' $true
         $installOvnBtn.Visible = $false
         $launchBtn.PerformClick()
     } else {
-        Set-StepStatus $step1Label '✗  OpenVPN 安装失败，请手动安装后重试' $false
+        Set-StepStatus $step1Label '✗  数美VPN 安装失败，请手动安装后重试' $false
         $installOvnBtn.Enabled = $true
     }
 }
@@ -233,13 +233,13 @@ $form.Add_Shown({
     $ovpnOk = Test-OpenVpnInstalled
     if ($ovpnOk) {
         $script:OpenVpnInstalled = $true
-        Set-StepStatus $step1Label '✓  OpenVPN 已安装' $true
-        Add-Detail "  OpenVPN: 已安装"
+        Set-StepStatus $step1Label '✓  数美VPN 已安装' $true
+        Add-Detail "  数美VPN: 已安装"
     } else {
-        Set-StepStatus $step1Label '✗  OpenVPN 未安装' $false
-        Add-Detail "  OpenVPN: 未检测到"
+        Set-StepStatus $step1Label '✗  数美VPN 未安装' $false
+        Add-Detail "  数美VPN: 未检测到"
         $installOvnBtn.Visible = $true
-        $status.Text = '请先安装 OpenVPN。可以点击下方按钮自动安装，或手动安装后重新检测。'
+        $status.Text = '请先安装 数美VPN。可以点击下方按钮自动安装，或手动安装后重新检测。'
 
         $bundled = Join-Path $script:AppRoot 'tools\openvpn-install.exe'
         if (Test-Path $bundled) {
@@ -252,15 +252,15 @@ $form.Add_Shown({
     if ($svc) {
         if ($svc.StartType -ne 'Automatic') {
             Set-Service OpenVPNService -StartupType Automatic
-            Add-Detail "  OpenVPNService: 已设为自动启动"
+            Add-Detail "  数美VPN 服务：已设为自动启动"
         }
         if ($svc.Status -ne 'Running') {
             Start-Service OpenVPNService -ErrorAction SilentlyContinue
-            Add-Detail "  OpenVPNService: 正在启动..."
+            Add-Detail "  数美VPN 服务：正在启动..."
         }
     }
     Set-StepStatus $step3Label '✓  服务已配置' $true
-    Add-Detail "  OpenVPNService: 已就绪"
+    Add-Detail "  数美VPN 服务：已就绪"
 
     $cfgOk = Test-ConfigReady
     if ($cfgOk) {

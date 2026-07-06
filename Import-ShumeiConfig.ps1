@@ -229,7 +229,7 @@ function Install-Config {
             }
         }
 
-        Set-ProgressStep 2 5 '生成 OpenVPN 配置文件...'
+        Set-ProgressStep 2 5 '生成 数美VPN 配置文件...'
         $remotes = @(
             @{ host = 'openv.fengkongcloud.cn'; port = 65001 },
             @{ host = '111.204.21.153'; port = 65001 }
@@ -276,7 +276,7 @@ function Install-Config {
 
         Set-ProgressStep 5 5 '安装完成'
         Show-Step 4
-        $statusLabel.Text = '配置安装成功！OpenVPN 服务已重启。'
+        $statusLabel.Text = '配置安装成功！数美VPN 服务已重启。'
         $statusLabel.ForeColor = $Colors.Green
     } catch {
         Show-Status "安装失败: $($_.Exception.Message)" $false
@@ -310,7 +310,7 @@ $headerPanel.BackColor = [Drawing.Color]::FromArgb(250, 252, 255)
 $form.Controls.Add($headerPanel)
 
 $headerPanel.Controls.Add((New-Label 'ShumeiVPN 配置导入向导' 30 22 400 30 16 $true $Colors.Ink))
-$headerPanel.Controls.Add((New-Label '为新员工导入 OpenVPN 配置，自动检测用户名、生成配置并设置服务' 30 58 560 22 9 $false $Colors.Muted))
+$headerPanel.Controls.Add((New-Label '为新员工导入 数美VPN 配置，自动检测用户名、生成配置并设置服务' 30 58 560 22 9 $false $Colors.Muted))
 
 $stepIndicatorPanel = New-Object Windows.Forms.Panel
 $stepIndicatorPanel.Location = New-Object Drawing.Point(0, 100)
@@ -377,7 +377,7 @@ $step4Panel = New-StepPanel 30 30 560 260
 
 # Step 1: Select config directory
 $step1Panel.Controls.Add((New-Label '步骤 1：选择配置文件目录' 0 0 400 28 14 $true $Colors.Ink))
-$step1Panel.Controls.Add((New-Label '请选择包含 OpenVPN 配置文件的目录。通常是在邮件附件解压后的文件夹中，包含 ca.crt、ta.key 和以你名字命名的 .crt / .key 文件。' 0 36 540 40 9 $false $Colors.Muted))
+$step1Panel.Controls.Add((New-Label '请选择包含 数美VPN 配置文件的目录。通常是在邮件附件解压后的文件夹中，包含 ca.crt、ta.key 和以你名字命名的 .crt / .key 文件。' 0 36 540 40 9 $false $Colors.Muted))
 
 $dirTextBox = New-Object Windows.Forms.TextBox
 $dirTextBox.Location = New-Object Drawing.Point(0, 90)
@@ -389,7 +389,7 @@ $step1Panel.Controls.Add($dirTextBox)
 
 $browseButton = New-PrimaryButton '浏览...' 100 {
     $dialog = New-Object Windows.Forms.FolderBrowserDialog
-    $dialog.Description = '选择包含 OpenVPN 配置文件的目录'
+    $dialog.Description = '选择包含 数美VPN 配置文件的目录'
     if ($dialog.ShowDialog() -eq 'OK') {
         $dirTextBox.Text = $dialog.SelectedPath
         $script:SelectedSourceDir = $dialog.SelectedPath
@@ -546,7 +546,7 @@ $installButton = New-PrimaryButton '开始安装' 120 {
         "认证文件：$($script:DetectedUser).auth",
         "证书文件：ca.crt, ta.key, $($script:DetectedUser).crt, $($script:DetectedUser).key",
         "VPN 入口：openv.fengkongcloud.cn:65001, 111.204.21.153:65001",
-        "服务状态：将重启 OpenVPNService"
+        "服务状态：将重启 数美VPN 服务"
     ) -join [Environment]::NewLine
 
     $installButton.Enabled = $false
@@ -578,7 +578,7 @@ $nextButton = New-PrimaryButton '下一步 →' 120 {
             "认证文件：$username.auth",
             "证书文件：ca.crt, ta.key, $username.crt, $username.key",
             "VPN 入口：openv.fengkongcloud.cn:65001, 111.204.21.153:65001",
-            "服务状态：将重启 OpenVPNService"
+            "服务状态：将重启 数美VPN 服务"
         ) -join [Environment]::NewLine
 
         Show-Status '请确认以上信息，然后点击"开始安装"' $true

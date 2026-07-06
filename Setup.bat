@@ -16,7 +16,7 @@ echo ============================================
 echo   ShumeiVPN - One-Click Setup
 echo ============================================
 echo.
-echo This will set up OpenVPN and import your configuration.
+echo This will set up ShumeiVPN and import your configuration.
 echo.
 
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0Setup-ShumeiVPN.ps1"

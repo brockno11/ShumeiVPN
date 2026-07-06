@@ -59,7 +59,7 @@ foreach ($pattern in $copyIfExists) {
         $dstDir = Split-Path -Parent $dst
         if (-not (Test-Path $dstDir)) { New-Item -ItemType Directory -Force -Path $dstDir | Out-Null }
         Copy-Item $src $dst -Force
-        Write-Host "  + $pattern (OpenVPN installer bundled)" -ForegroundColor Green
+        Write-Host "  + $pattern (数美VPN 安装程序已打包)" -ForegroundColor Green
     }
 }
 
@@ -84,4 +84,4 @@ Write-Host "To share with colleagues:" -ForegroundColor Cyan
 Write-Host "  1. Send them the zip file"
 Write-Host "  2. They extract it anywhere"
 Write-Host "  3. They double-click Setup.bat"
-Write-Host "  4. (Optional) Place OpenVPN installer in tools\ before zipping"
+Write-Host "  4. (Optional) Place 数美VPN installer in tools\ before zipping"

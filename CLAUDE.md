@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-ShumeiVPN 是一个 Windows 桌面工具，用 PowerShell + Windows Forms 实现对 OpenVPN 公司内网连接的管理。支持多用户，通过导入向导自动配置。
+ShumeiVPN（数美VPN）是一个 Windows 桌面工具，用 PowerShell + Windows Forms 实现公司内网 VPN 连接管理。支持多用户，通过内置导入面板自动配置。底层使用 OpenVPN 作为 VPN 引擎。
 
 ## 项目架构
 

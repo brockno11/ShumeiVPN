@@ -367,7 +367,7 @@ function Get-OpenVpnLogFiles {
 }
 
 function Get-LogInfoText($logPath) {
-    if (-not $logPath -or -not (Test-Path $logPath)) { return '日志来源：未找到 OpenVPN 日志文件' }
+    if (-not $logPath -or -not (Test-Path $logPath)) { return '日志来源：未找到 数美VPN 日志文件' }
     $item = Get-Item -LiteralPath $logPath
     $age = (Get-Date) - $item.LastWriteTime
     $state = if ($age.TotalMinutes -gt 15) { '当前日志未更新' } else { '最近有更新' }
@@ -387,7 +387,7 @@ function Get-SelectedLogPath {
 
 function Get-LogTail {
     $logPath = Get-SelectedLogPath
-    if (-not $logPath) { return '暂时没有找到 OpenVPN 日志文件。' }
+    if (-not $logPath) { return '暂时没有找到 数美VPN 日志文件。' }
     $tail = Get-Content -Path $logPath -Tail 80 -ErrorAction SilentlyContinue
     return ("{0}{1}{2}" -f $logPath, [Environment]::NewLine, ($tail -join [Environment]::NewLine))
 }
@@ -423,7 +423,7 @@ function Refresh-LogView($force = $false) {
     $logPath = Get-SelectedLogPath
     if ($logInfoLabel) { $logInfoLabel.Text = Get-LogInfoText $logPath }
     if (-not $logPath) {
-        if ($force -or -not $script:CurrentLogPath) { $logBox.Text = '暂时没有找到 OpenVPN 日志文件。' }
+        if ($force -or -not $script:CurrentLogPath) { $logBox.Text = '暂时没有找到 数美VPN 日志文件。' }
         return
     }
 
@@ -637,7 +637,7 @@ function Refresh-Status {
         $statusText.Text = '正在连接'
         $statusText.ForeColor = $Colors.Amber
         $heroTitle.Text = '正在等待 VPN 地址'
-        $heroSubtitle.Text = '服务已启动，正在等待 OpenVPN 分配 10.8.x.x 地址'
+        $heroSubtitle.Text = '服务已启动，正在等待 数美VPN 分配 10.8.x.x 地址'
     } else {
         $statusPill.BackColor = $Colors.RedBg
         $statusText.Text = '未连接'
@@ -1639,7 +1639,7 @@ function Do-ImportConfig {
             if ($ovpnSvc) {
                 if ($importStatus) { $importStatus.Text = '配置导入成功！正在加载主界面...'; $importStatus.ForeColor = $Colors.Green }
             } else {
-                if ($importStatus) { $importStatus.Text = '配置文件已保存。请先安装 OpenVPN（运行 Setup.bat 或手动安装）'; $importStatus.ForeColor = $Colors.Amber }
+                if ($importStatus) { $importStatus.Text = '配置文件已保存。请先安装 数美VPN（运行 Setup.bat 或手动安装）'; $importStatus.ForeColor = $Colors.Amber }
             }
             Start-Sleep -Seconds 1
             if ($ovpnSvc) { Hide-ImportPanel }
@@ -1666,7 +1666,7 @@ function Show-ImportPanel {
     $form.AutoScroll = $false
     $importPanel.Size = New-Object Drawing.Size($form.ClientSize.Width, $form.ClientSize.Height)
     if ($importBtn) { $importBtn.Enabled = $true; $importBtn.Text = '开始导入' }
-    if ($importStatus) { $importStatus.Text = '请选择公司邮件中收到的 OpenVPN 配置文件（ca.crt、ta.key、.crt、.key），支持多选文件或整个文件夹' }
+    if ($importStatus) { $importStatus.Text = '请选择公司邮件中收到的 数美VPN 配置文件（ca.crt、ta.key、.crt、.key），支持多选文件或整个文件夹' }
 }
 
 function Hide-ImportPanel {
@@ -1688,7 +1688,7 @@ $form.Controls.Add($importPanel)
 
 $importTitle = New-Label 'ShumeiVPN - 导入配置' 40 30 500 36 20 $true $Colors.Ink
 $importPanel.Controls.Add($importTitle)
-$importSubtitle = New-Label '请导入公司邮件中收到的 OpenVPN 配置文件，支持多选文件或选中整个文件夹。' 40 70 700 24 10 $false $Colors.Muted
+$importSubtitle = New-Label '请导入公司邮件中收到的 数美VPN 配置文件，支持多选文件或选中整个文件夹。' 40 70 700 24 10 $false $Colors.Muted
 $importPanel.Controls.Add($importSubtitle)
 
 $importFileList = New-Object Windows.Forms.ListBox
@@ -1702,8 +1702,8 @@ $importPanel.Controls.Add($importFileList)
 
 $importBtnAddFiles = New-PrimaryButton '添加文件...' 110 {
     $dialog = New-Object Windows.Forms.OpenFileDialog
-    $dialog.Title = '选择 OpenVPN 配置文件'
-    $dialog.Filter = 'OpenVPN 文件 (*.crt;*.key;*.ovpn;*.pem)|*.crt;*.key;*.ovpn;*.pem|所有文件 (*.*)|*.*'
+    $dialog.Title = '选择 数美VPN 配置文件'
+    $dialog.Filter = '数美VPN 配置文件 (*.crt;*.key;*.ovpn;*.pem)|*.crt;*.key;*.ovpn;*.pem|所有文件 (*.*)|*.*'
     $dialog.Multiselect = $true
     if ($dialog.ShowDialog() -eq 'OK') { Add-ImportFiles $dialog.FileNames }
 }
@@ -1712,7 +1712,7 @@ $importPanel.Controls.Add($importBtnAddFiles)
 
 $importBtnAddFolder = New-SecondaryButton '添加文件夹...' 120 {
     $dialog = New-Object Windows.Forms.FolderBrowserDialog
-    $dialog.Description = '选择包含 OpenVPN 配置文件的文件夹'
+    $dialog.Description = '选择包含 数美VPN 配置文件的文件夹'
     if ($dialog.ShowDialog() -eq 'OK') { Add-ImportFiles @($dialog.SelectedPath) }
 }
 $importBtnAddFolder.Location = New-Object Drawing.Point(160, 280)
@@ -1748,7 +1748,7 @@ $importShowPass.BackColor = [Drawing.Color]::Transparent
 $importShowPass.Add_CheckedChanged({ $importPassBox.UseSystemPasswordChar = -not $importShowPass.Checked })
 $importPanel.Controls.Add($importShowPass)
 
-$importStatus = New-Label '请选择公司邮件中收到的 OpenVPN 配置文件（ca.crt、ta.key、.crt、.key），支持多选文件或整个文件夹' 40 420 740 40 9 $false $Colors.Muted
+$importStatus = New-Label '请选择公司邮件中收到的 数美VPN 配置文件（ca.crt、ta.key、.crt、.key），支持多选文件或整个文件夹' 40 420 740 40 9 $false $Colors.Muted
 $importPanel.Controls.Add($importStatus)
 
 $importBtn = New-PrimaryButton '开始导入' 130 { Do-ImportConfig }

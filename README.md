@@ -1,6 +1,6 @@
 # ShumeiVPN 交接文档
 
-ShumeiVPN 是一个 Windows 桌面小工具，用来把公司内网 OpenVPN 连接、状态查看、站点检测、入口检测、日志查看和配置修复集中到一个中文图形界面里。当前版本基于 PowerShell + Windows Forms 实现，外层用一个 C# 启动器申请管理员权限并隐藏 PowerShell 窗口。
+ShumeiVPN（数美VPN）是一个 Windows 桌面工具，用于管理公司内网 VPN 连接。将连接控制、状态查看、站点检测、入口检测、日志查看和配置修复集中到一个中文图形界面中。底层基于 OpenVPN 引擎，通过 PowerShell + Windows Forms 实现图形界面，外层使用 C# 启动器实现一键提权启动。
 
 **🆕 多用户支持**：软件已通用化，任何同事都可以通过导入向导（`Import-ShumeiConfig.ps1`）自助配置 VPN。不再需要手动编辑脚本或复制证书路径。
 
