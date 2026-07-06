@@ -1,0 +1,25 @@
+{
+    "version": "1.0",
+    "username": "your-username",
+    "openvpn": {
+        "install_path": "C:\\Program Files\\OpenVPN",
+        "config_auto_dir": "C:\\Program Files\\OpenVPN\\config-auto",
+        "template_ovpn": "config\\.ovpn",
+        "service_name": "OpenVPNService",
+        "interactive_service_name": "OpenVPNServiceInteractive",
+        "remotes": [
+            {"host": "openv.fengkongcloud.cn", "port": 65001},
+            {"host": "111.204.21.153", "port": 65001}
+        ],
+        "log_dirs": [
+            "C:\\ProgramData\\OpenVPN\\Log",
+            "{userprofile}\\OpenVPN\\log",
+            "C:\\Program Files\\OpenVPN\\log",
+            "C:\\Program Files\\OpenVPN\\logs"
+        ]
+    },
+    "company": {
+        "sites_file": "company-vpn-sites.json"
+    },
+    "route_cleanup": []
+}

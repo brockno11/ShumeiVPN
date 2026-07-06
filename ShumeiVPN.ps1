@@ -19,18 +19,72 @@ Add-Type -AssemblyName System.Drawing
 [Windows.Forms.Application]::EnableVisualStyles()
 
 $script:AppRoot = Split-Path -Parent $PSCommandPath
-$script:ServiceName = 'OpenVPNService'
-$script:InteractiveServiceName = 'OpenVPNServiceInteractive'
-$script:ConfigPath = 'C:\Program Files\OpenVPN\config-auto\zhangshuo.ovpn'
+$script:UserConfigPath = Join-Path $script:AppRoot 'shumei-config.json'
+
+function Load-ShumeiConfig {
+    $cfg = $null
+    if (Test-Path $script:UserConfigPath) {
+        try {
+            $cfg = Get-Content -Raw -Encoding UTF8 $script:UserConfigPath | ConvertFrom-Json
+        } catch {}
+    }
+    if (-not $cfg -or -not $cfg.username) {
+        [Windows.Forms.MessageBox]::Show(
+            '未找到用户配置。请先运行 Import-ShumeiConfig.ps1 导入向导来配置 VPN。',
+            'ShumeiVPN - 首次使用',
+            'OK', 'Information')
+        $importScript = Join-Path $script:AppRoot 'Import-ShumeiConfig.ps1'
+        if (Test-Path $importScript) {
+            Start-Process powershell.exe "-NoProfile -ExecutionPolicy Bypass -File `"$importScript`"" -Verb RunAs
+        }
+        exit
+    }
+    return $cfg
+}
+
+$script:UserConfig = Load-ShumeiConfig
+$script:UserName = $script:UserConfig.username
+
+function Expand-ConfigPath($pattern) {
+    $s = $pattern.Replace('{username}', $script:UserName).Replace('{userprofile}', $env:USERPROFILE)
+    return $s
+}
+
+function Build-OvpnPath {
+    $dir = $script:UserConfig.openvpn.config_auto_dir
+    if ($dir) { return Join-Path $dir "$($script:UserName).ovpn" }
+    return "C:\Program Files\OpenVPN\config-auto\$($script:UserName).ovpn"
+}
+
+function Build-AuthPath {
+    $dir = $script:UserConfig.openvpn.config_auto_dir
+    if ($dir) { return Join-Path $dir "$($script:UserName).auth" }
+    return "C:\Program Files\OpenVPN\config-auto\$($script:UserName).auth"
+}
+
+function Build-LogCandidates {
+    $candidates = New-Object System.Collections.Generic.List[string]
+    $cfgDirs = $script:UserConfig.openvpn.log_dirs
+    if ($cfgDirs) {
+        foreach ($dir in $cfgDirs) {
+            $expanded = Expand-ConfigPath $dir
+            $candidates.Add((Join-Path $expanded "$($script:UserName).log"))
+        }
+    } else {
+        $candidates.Add("C:\ProgramData\OpenVPN\Log\$($script:UserName).log")
+        $candidates.Add("$env:USERPROFILE\OpenVPN\log\$($script:UserName).log")
+    }
+    return $candidates.ToArray()
+}
+
+$script:ServiceName = if ($script:UserConfig.openvpn.service_name) { $script:UserConfig.openvpn.service_name } else { 'OpenVPNService' }
+$script:InteractiveServiceName = if ($script:UserConfig.openvpn.interactive_service_name) { $script:UserConfig.openvpn.interactive_service_name } else { 'OpenVPNServiceInteractive' }
+$script:ConfigPath = Build-OvpnPath
 $script:RepairScript = Join-Path $script:AppRoot 'repair-company-openvpn.ps1'
 $script:SitesPath = Join-Path $script:AppRoot 'company-vpn-sites.json'
 $script:IconPath = Join-Path $script:AppRoot 'ShumeiVPN.ico'
 $script:LogoPath = Join-Path $script:AppRoot 'ShumeiVPN-mark.png'
-$script:LogCandidates = @(
-    'C:\ProgramData\OpenVPN\Log\zhangshuo.log',
-    'C:\Users\EDY\OpenVPN\log\zhangshuo.log',
-    'C:\Users\EDY\OpenVPN\log\backup.log'
-)
+$script:LogCandidates = Build-LogCandidates
 $script:LastSiteTest = '尚未检测'
 $script:LastRemoteTest = '尚未检测'
 $script:SiteOkCount = 0
@@ -266,7 +320,17 @@ function Get-OpenVpnLogFiles {
     foreach ($candidate in $script:LogCandidates) {
         if (Test-Path $candidate) { [void]$paths.Add((Resolve-Path $candidate).Path) }
     }
-    foreach ($dir in @('C:\ProgramData\OpenVPN\Log', 'C:\Users\EDY\OpenVPN\log', 'C:\Program Files\OpenVPN\log', 'C:\Program Files\OpenVPN\logs')) {
+    $scanDirs = New-Object System.Collections.Generic.List[string]
+    $cfgDirs = $script:UserConfig.openvpn.log_dirs
+    if ($cfgDirs) {
+        foreach ($d in $cfgDirs) { [void]$scanDirs.Add((Expand-ConfigPath $d)) }
+    } else {
+        [void]$scanDirs.Add('C:\ProgramData\OpenVPN\Log')
+        [void]$scanDirs.Add("$env:USERPROFILE\OpenVPN\log")
+        [void]$scanDirs.Add('C:\Program Files\OpenVPN\log')
+        [void]$scanDirs.Add('C:\Program Files\OpenVPN\logs')
+    }
+    foreach ($dir in $scanDirs) {
         if (Test-Path $dir) {
             Get-ChildItem -Path $dir -Filter '*.log' -File -ErrorAction SilentlyContinue |
                 ForEach-Object {
@@ -353,14 +417,27 @@ function Refresh-LogView($force = $false) {
 }
 
 function Remove-AdminWlanOverride {
-    & route.exe delete 49.233.125.100 mask 255.255.255.255 2>$null | Out-Null
+    $entries = $script:UserConfig.route_cleanup
+    if (-not $entries -or $entries.Count -eq 0) { return }
+    foreach ($entry in $entries) {
+        $mask = if ($entry.mask) { $entry.mask } else { '255.255.255.255' }
+        & route.exe delete $entry.destination mask $mask 2>$null | Out-Null
+    }
 }
 
 function Invoke-ServiceAction($action) {
+    $routeCmds = ''
+    $entries = $script:UserConfig.route_cleanup
+    if ($entries -and $entries.Count -gt 0) {
+        foreach ($entry in $entries) {
+            $mask = if ($entry.mask) { $entry.mask } else { '255.255.255.255' }
+            $routeCmds += "; route.exe delete $($entry.destination) mask $mask 2>`$null | Out-Null"
+        }
+    }
     $scriptText = if ($action -eq 'restart') {
-        "Restart-Service OpenVPNService -Force -ErrorAction SilentlyContinue; route.exe delete 49.233.125.100 mask 255.255.255.255 2>`$null | Out-Null"
+        "Restart-Service OpenVPNService -Force -ErrorAction SilentlyContinue$routeCmds"
     } else {
-        "Set-Service OpenVPNService -StartupType Automatic; Start-Service OpenVPNService -ErrorAction SilentlyContinue; route.exe delete 49.233.125.100 mask 255.255.255.255 2>`$null | Out-Null"
+        "Set-Service OpenVPNService -StartupType Automatic; Start-Service OpenVPNService -ErrorAction SilentlyContinue$routeCmds"
     }
     Start-Process powershell.exe -ArgumentList "-NoProfile -ExecutionPolicy Bypass -Command `"$scriptText`"" -WindowStyle Hidden | Out-Null
 }

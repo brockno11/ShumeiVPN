@@ -1,23 +1,26 @@
 $ErrorActionPreference = 'Continue'
 
-$appRoot = Split-Path -Parent $PSCommandPath
-$sitesPath = Join-Path $appRoot 'company-vpn-sites.json'
-$configPath = 'C:\Program Files\OpenVPN\config-auto\zhangshuo.ovpn'
+$script:AppRoot = Split-Path -Parent $PSCommandPath
 
-$routes = Get-NetRoute -ErrorAction SilentlyContinue |
-    Where-Object {
-        $_.InterfaceAlias -match 'OpenVPN|TAP' -and
-        $_.NextHop -match '^10\.8\.' -and
-        $_.DestinationPrefix -notmatch '^(224\.|255\.|fe80|ff00)'
-    } |
-    Select-Object -ExpandProperty DestinationPrefix -Unique
+. (Join-Path $script:AppRoot 'ShumeiVPN-lib.ps1')
 
-$vpnIp = Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue |
-    Where-Object { $_.InterfaceAlias -match 'OpenVPN|TAP' -and $_.IPAddress -like '10.8.*' -and $_.AddressState -eq 'Preferred' } |
-    Select-Object -First 1
+$config = Load-ShumeiConfig (Join-Path $script:AppRoot 'shumei-config.json')
+if (-not $config) {
+    Write-Host "No shumei-config.json found. Run Import-ShumeiConfig.ps1 first."
+    exit 1
+}
 
-$svc = Get-Service OpenVPNService -ErrorAction SilentlyContinue
-$sitesRaw = Get-Content -Raw -Encoding UTF8 $sitesPath | ConvertFrom-Json
+$username = $config.username
+$configDir = $config.openvpn.config_auto_dir
+$ovpnPath = Join-Path $configDir "$username.ovpn"
+$serviceName = $config.openvpn.service_name
+$sitesPath = Join-Path $script:AppRoot $config.company.sites_file
+
+$vpnIp = Get-VpnIPv4
+$routes = @(Get-VpnRoutes)
+$svc = Get-Service $serviceName -ErrorAction SilentlyContinue
+
+$sitesRaw = Get-Content -Raw -Encoding UTF8 $sitesPath -ErrorAction SilentlyContinue | ConvertFrom-Json
 
 function Get-SiteItems($items) {
     $result = @()
@@ -56,25 +59,25 @@ function Test-TcpPort($targetHost, $port, $timeoutMs = 2500) {
 }
 
 Write-Host "ShumeiVPN Self Check"
-Write-Host "App: $appRoot"
-Write-Host "Service: $($svc.Status) / $($svc.StartType)"
-Write-Host "VPN IP: $($vpnIp.IPAddress)"
-Write-Host "VPN routes: $($routes.Count)"
+Write-Host "App: $script:AppRoot"
+Write-Host "Config: $ovpnPath"
+Write-Host "Username: $username"
+Write-Host "Service: $(if ($svc) { "$($svc.Status) / $($svc.StartType)" } else { 'NOT INSTALLED' })"
+Write-Host "VPN IP: $(if ($vpnIp) { $vpnIp.IPAddress } else { 'NOT ASSIGNED' })"
+Write-Host "VPN Routes: $($routes.Count)"
 Write-Host "Sites: $($sites.Count)"
-Write-Host "Config exists: $(Test-Path $configPath)"
+Write-Host "Config exists: $(Test-Path $ovpnPath)"
 Write-Host ""
 
-Write-Host "VPN endpoints:"
-foreach ($line in Get-Content $configPath -ErrorAction SilentlyContinue) {
-    if ($line -match '^remote\s+(\S+)\s+(\d+)') {
-        $hostName = $matches[1]
-        $port = [int]$matches[2]
-        $ok = Test-TcpPort $hostName $port 2500
-        Write-Host ("{0,-28} {1,-6} {2}" -f $hostName, $port, $(if ($ok) { 'OK' } else { 'FAIL/TIMEOUT' }))
-    }
+Write-Host "VPN Endpoints:"
+$remotes = @(Get-RemoteEndpoints $ovpnPath)
+foreach ($ep in $remotes) {
+    $ok = Test-TcpPort $ep.Host $ep.Port 2500
+    Write-Host ("{0,-28} {1,-6} {2}" -f $ep.Host, $ep.Port, $(if ($ok) { 'OK' } else { 'FAIL/TIMEOUT' }))
 }
 Write-Host ""
 
+Write-Host "Company Sites:"
 foreach ($site in $sites) {
     $uri = [Uri]$site.url
     $dns = Resolve-DnsName $uri.Host -ErrorAction SilentlyContinue |
@@ -87,5 +90,11 @@ foreach ($site in $sites) {
             Select-Object -First 1
     }
     $via = if ($route) { $route.InterfaceAlias } else { 'NO_ROUTE' }
-    Write-Host ("{0,-12} {1,-28} {2,-15} {3}" -f $site.name, $uri.Host, $dns.IPAddress, $via)
+    Write-Host ("{0,-12} {1,-28} {2,-15} {3}" -f $site.name, $uri.Host, $(if ($dns) { $dns.IPAddress } else { 'N/A' }), $via)
+}
+
+Write-Host ""
+Write-Host "VPN Routes:"
+foreach ($route in $routes) {
+    Write-Host ("{0,-24} -> {1,-16} ({2})" -f $route.DestinationPrefix, $route.NextHop, $route.InterfaceAlias)
 }

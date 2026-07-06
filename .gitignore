@@ -10,7 +10,9 @@
 *.auth
 
 # OpenVPN 配置文件（包含 remote 地址等敏感信息）
+# config\.ovpn 是模板文件，需要在仓库中
 *.ovpn
+!config\.ovpn
 
 # 编译产物
 ShumeiVPN.exe
@@ -39,3 +41,6 @@ Desktop.ini
 # 备份文件
 *.bak
 *.backup
+
+# 用户配置（包含用户名等个人信息，模板文件 shumei-config.example.json 在仓库中）
+shumei-config.json

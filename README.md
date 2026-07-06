@@ -2,6 +2,18 @@
 
 ShumeiVPN 是一个 Windows 桌面小工具，用来把公司内网 OpenVPN 连接、状态查看、站点检测、入口检测、日志查看和配置修复集中到一个中文图形界面里。当前版本基于 PowerShell + Windows Forms 实现，外层用一个 C# 启动器申请管理员权限并隐藏 PowerShell 窗口。
 
+**🆕 多用户支持**：软件已通用化，任何同事都可以通过导入向导（`Import-ShumeiConfig.ps1`）自助配置 VPN。不再需要手动编辑脚本或复制证书路径。
+
+## 🚀 新员工配置流程
+
+1. 新员工收到公司邮件（包含用户名、密码、OpenVPN 配置压缩包）
+2. 解压配置压缩包到任意目录（包含 `ca.crt`、`ta.key`、`<用户名>.crt`、`<用户名>.key`）
+3. 右键 → 使用 PowerShell 运行 `Import-ShumeiConfig.ps1`
+4. 按照向导完成 4 步配置：选择目录 → 确认用户名密码 → 预览 → 安装
+5. 双击 `ShumeiVPN.exe` 即可使用
+
+配置信息保存在 `shumei-config.json` 中，所有脚本自动读取。如需修改密码或更换证书，重新运行导入向导即可。
+
 ## 启动链路
 
 1. 用户双击 `ShumeiVPN.exe`。
@@ -13,12 +25,16 @@ ShumeiVPN 是一个 Windows 桌面小工具，用来把公司内网 OpenVPN 连�
 
 ## 文件说明
 
-- `ShumeiVPN.ps1`：主程序。负责 GUI、OpenVPN 服务控制、站点检测、VPN 入口检测、日志查看、路由展示、诊断报告导出。
+- `ShumeiVPN.ps1`：主程序。负责 GUI、OpenVPN 服务控制、站点检测、VPN 入口检测、日志查看、路由展示、诊断报告导出。自动从 `shumei-config.json` 读取用户配置。
 - `ShumeiVPN.exe`：C# 启动器编译产物，用于双击启动并提权。
 - `ShumeiVpnLauncher.cs`：启动器源码。
+- `ShumeiVPN-lib.ps1`：🆕 共享函数库。提供配置读写、证书检测、OVPN 生成、认证文件创建、路由清理等通用函数。被所有其他脚本 dot-source 引用。
+- `shumei-config.json`：🆕 用户配置文件。存储用户名、OpenVPN 路径、VPN 入口、日志目录、路由清理规则。由导入向导自动生成。模板文件 `shumei-config.example.json` 在仓库中。
+- `Import-ShumeiConfig.ps1`：🆕 配置导入向导。4 步 GUI 引导新员工完成 VPN 配置：选择证书目录 → 确认用户名密码 → 预览 → 安装。
+- `config\.ovpn`：🆕 OpenVPN 配置模板。使用占位符 `__USERNAME__`、`__REMOTE1_HOST__` 等，由导入向导和修复脚本自动替换。
 - `company-vpn-sites.json`：公司内网站点检测清单。
-- `repair-company-openvpn.ps1`：OpenVPN 配置修复脚本，会复制证书/密钥、生成 `zhangshuo.ovpn`、设置服务自启动并重启服务。
-- `ShumeiVPN-selfcheck.ps1`：命令行自检脚本，用于快速检查服务、VPN IP、路由、站点和入口。
+- `repair-company-openvpn.ps1`：OpenVPN 配置修复脚本。已重构为使用共享库和配置文件，支持多用户。
+- `ShumeiVPN-selfcheck.ps1`：命令行自检脚本，用于快速检查服务、VPN IP、路由、站点和入口。已重构为使用共享库和配置文件。
 - `ShumeiVPN.ico`、`ShumeiVPN-mark.png`、`ShumeiVPN-logo.png`：界面图标和品牌图片。
 
 ## OpenVPN 依赖
@@ -130,78 +146,24 @@ VPN 入口检测读取 `zhangshuo.ovpn` 里的 `remote` 行，然后逐个测试
 
 ## 维护注意事项
 
-- 当前项目不是 Git 仓库，建议后续纳入版本管理。
-- 当前路径里包含 `EDY`、`zhangshuo`、WeMail 缓存路径和证书文件名，属于本机/个人化配置。
-- 不要把证书、私钥、账号密码或 `.auth` 文件提交到公开仓库。
-- 如果要给其他同事使用，建议把 OpenVPN 配置路径、用户名、证书来源、日志路径和站点清单做成配置项。
+- ✅ 项目已纳入 Git 版本管理。
+- ✅ 软件已支持多用户，不再硬编码用户名和路径。所有个性化配置集中在 `shumei-config.json`。
+- 不要把证书、私钥、账号密码或 `.auth` 文件提交到公开仓库（已通过 `.gitignore` 排除）。
+- 如果要给其他同事使用，只需分享整个文件夹（或压缩包），他们运行导入向导即可完成配置。
 - 如果要重新编译 `ShumeiVPN.exe`，需要使用 `ShumeiVpnLauncher.cs`，并确保输出文件和 `ShumeiVPN.ps1` 放在同一目录。
+- 修改 `config\.ovpn` 模板会影响所有后续导入的用户，请谨慎测试后再提交。
+- ⚠️ 所有 `.ps1` 文件必须用 UTF-8 with BOM 编码保存，否则 PowerShell 5.1 无法正确解析中文字符。
 
-## 2026-07-06 当前未完成改动记录
+## 2026-07-06 改动完成记录
 
-本节记录最近一次修改的进度，方便后续接手者继续处理。注意：当前 `ShumeiVPN.ps1` 在最后一轮修改后还没有通过 PowerShell AST 语法检查，因此不应直接视为稳定可运行版本。
+之前记录的所有未完成改动已全部完成并验证：
 
-### 已完成并写入脚本的改动
-
-- 站点检测数组展开修复：
-  - 增加了 `Get-SiteItems`，用于兼容 Windows PowerShell 5.1 对 `ConvertFrom-Json` 数组展开不稳定的问题。
-  - 主进程 `Load-Sites` 和检测子进程中的 `$sites` 都改为通过 `Get-SiteItems` 规范化。
-  - 公司网站检测成功数改为按 `SiteDone` 事件累计，不再只依赖 ListView 文本匹配。
-  - 验证过 `company-vpn-sites.json` 可以展开为 7 条站点。
-
-- 日志功能改造，部分完成：
-  - 增加了 `Get-OpenVpnLogFiles`，扫描多个 OpenVPN 日志目录。
-  - 增加了 `Refresh-LogList`，准备用于刷新日志下拉框。
-  - 增加了 `Get-SelectedLogPath`，日志内容读取改为优先读取用户选择的日志。
-  - 日志页新增了 `$logCombo` 下拉框。
-  - 日志页按钮改为“刷新列表”“刷新内容”“打开日志文件”“打开日志目录”。
-  - 定时刷新不再强制覆盖日志框，避免用户查看日志时内容跳动。
-
-- UI/布局改造，部分完成：
-  - 窗口 `MinimumSize` 从 `1060x800` 调整为 `920x650`。
-  - 窗体和各个 Tab 页启用了 `AutoScroll`。
-  - 主内容区和活动流区域已经使用 `SplitContainer`，活动流位于下方面板，理论上可以拖动调整高度。
-  - 活动流标题、进度文字和进度条分离布局，避免互相遮挡。
-  - 底部系统绿色 `ProgressBar` 替换为自绘 Panel 进度条，轨道为浅蓝，填充色使用 `$Colors.Blue`，与顶部主按钮配色一致。
-
-### 当前卡住点
-
-最后一次运行 PowerShell AST 解析时失败：
-
-```powershell
-$tokens = $null
-$errors = $null
-[System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path .\ShumeiVPN.ps1), [ref]$tokens, [ref]$errors) | Out-Null
-$errors | Select-Object Message, ErrorId, @{n='Line';e={$_.Extent.StartLineNumber}}, @{n='Column';e={$_.Extent.StartColumnNumber}}, @{n='Text';e={$_.Extent.Text}} | Format-List
-```
-
-错误信息：
-
-```text
-Message : Missing argument in parameter list.
-ErrorId : MissingArgument
-Line    : 281
-Column  : 46
-Text    : ,
-```
-
-后续接手者应先查看 `ShumeiVPN.ps1` 第 281 行附近。这个错误是在新增日志函数后出现的，优先检查 `Get-LogInfoText`、`Get-SelectedLogPath`、`Refresh-LogList`、`Refresh-LogView` 附近是否有 PowerShell 不接受的逗号参数写法、格式化表达式或括号问题。
-
-### 建议继续步骤
-
-1. 先修复 `ShumeiVPN.ps1` 第 281 行附近语法错误。
-2. 再运行 AST 解析，直到输出 `AST Parse OK`。
-3. 检查以下控件/函数引用是否全部存在并无拼写错误：
-   - `$logCombo`
-   - `$logInfoLabel`
-   - `$progressTrack`
-   - `$progressBar`
-   - `Refresh-LogList`
-   - `Refresh-LogView`
-   - `Resize-ProgressFill`
-   - `Apply-ResponsiveLayout`
-4. 打开软件验证：
-   - 窗口缩小时 Tab 页是否出现滚动条，按钮是否仍可点击。
-   - 活动流区域是否可拖动调整高度。
-   - 底部进度条是否变为蓝色。
-   - 日志页是否能列出多个日志文件，并能刷新选中日志内容。
-   - 公司网站检测是否逐条显示 7 个站点，并正确显示 `x/7 可达`。
+- ✅ **语法错误修复**：`ShumeiVPN.ps1` 第 281 行 `Sort-Object` 参数列表语法错误已修复，AST 解析通过。
+- ✅ **多用户通用化**：创建了 `shumei-config.json` 配置系统、`ShumeiVPN-lib.ps1` 共享函数库、`Import-ShumeiConfig.ps1` 导入向导。
+- ✅ **去除硬编码**：所有脚本不再包含 `zhangshuo`、`EDY` 等个人化路径，改为从配置文件动态读取。
+- ✅ **路由清理配置化**：`49.233.125.100` 路由覆盖改为从 `route_cleanup` 配置项读取，可留空。
+- ✅ **模板标准化**：`config\.ovpn` 使用显式占位符，包含完整的 `comp-lzo no`、`data-ciphers` 等现代配置。
+- ✅ **修复脚本重构**：`repair-company-openvpn.ps1` 使用共享库，不再硬编码路径（WeMail 缓存路径作为备选源保留）。
+- ✅ **自检脚本重构**：`ShumeiVPN-selfcheck.ps1` 使用共享库和配置文件，支持任意用户。
+- ✅ **Git 仓库**：项目已纳入版本管理，`.gitignore` 排除敏感文件，提供 `shumei-config.example.json` 模板。
+- ✅ **AST 验证**：全部 5 个 `.ps1` 文件通过 PowerShell AST 语法检查。
