@@ -63,6 +63,25 @@ function New-PrimaryButton($text, $w, $handler) {
     return $button
 }
 
+function Test-FolderIntegrity {
+    $required = @(
+        'ShumeiVPN.exe',
+        'ShumeiVPN.ps1',
+        'ShumeiVPN-lib.ps1',
+        'Setup.bat',
+        'Setup-ShumeiVPN.ps1',
+        'Import-ShumeiConfig.ps1',
+        'company-vpn-sites.json',
+        'shumei-config.example.json',
+        'config\.ovpn'
+    )
+    $missing = @()
+    foreach ($f in $required) {
+        if (-not (Test-Path (Join-Path $script:AppRoot $f))) { $missing += $f }
+    }
+    return $missing
+}
+
 function Test-OpenVpnInstalled {
     $svc = Get-Service OpenVPNService -ErrorAction SilentlyContinue
     $exe = Test-Path 'C:\Program Files\OpenVPN\bin\openvpn.exe'
@@ -229,6 +248,16 @@ $form.Add_Shown({
     Start-Sleep -Milliseconds 300
 
     Add-Detail "[$(Get-Date -Format 'HH:mm:ss')] 开始检测系统状态..."
+
+    $missing = Test-FolderIntegrity
+    if ($missing.Count -gt 0) {
+        Add-Detail "  ERROR: 文件夹不完整，缺少以下文件:"
+        foreach ($m in $missing) { Add-Detail "    - $m" }
+        Add-Detail "  请重新解压 ShumeiVPN 压缩包，确保所有文件完整。"
+        $status.Text = '文件夹不完整，请重新解压压缩包。'
+        return
+    }
+    Add-Detail "  文件夹完整性: OK"
 
     $ovpnOk = Test-OpenVpnInstalled
     if ($ovpnOk) {

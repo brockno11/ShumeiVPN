@@ -5,83 +5,213 @@ $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
 $outputDir = Join-Path $script:AppRoot "dist\ShumeiVPN-$stamp"
 $zipPath = Join-Path $script:AppRoot "dist\ShumeiVPN-$stamp.zip"
 
-Write-Host "ShumeiVPN Package Builder" -ForegroundColor Cyan
-Write-Host "========================="
+Write-Host "========================================" -ForegroundColor Cyan
+Write-Host "  ShumeiVPN Distribution Builder" -ForegroundColor Cyan
+Write-Host "========================================" -ForegroundColor Cyan
 Write-Host ""
 
-$include = @(
+# ========== PRE-FLIGHT CHECK ==========
+Write-Host "[1/5] Pre-flight checks..." -ForegroundColor Cyan
+
+$required = @(
     'ShumeiVPN.exe',
     'ShumeiVPN.ps1',
     'ShumeiVPN-lib.ps1',
     'ShumeiVPN-selfcheck.ps1',
     'ShumeiVPN.ico',
     'ShumeiVPN-mark.png',
-    'ShumeiVPN-mark.ico',
-    'ShumeiVPN-logo.png',
     'company-vpn-sites.json',
     'shumei-config.example.json',
-    'Import-ShumeiConfig.ps1',
-    'repair-company-openvpn.ps1',
     'Setup.bat',
     'Setup-ShumeiVPN.ps1',
-    'README.md',
+    'Import-ShumeiConfig.ps1',
+    'repair-company-openvpn.ps1',
+    'config\.ovpn'
+)
+
+$missing = @()
+foreach ($f in $required) {
+    if (-not (Test-Path (Join-Path $script:AppRoot $f))) {
+        $missing += $f
+    }
+}
+
+if ($missing.Count -gt 0) {
+    Write-Host "  FAIL: Missing required files:" -ForegroundColor Red
+    foreach ($m in $missing) { Write-Host "    - $m" -ForegroundColor Red }
+    Write-Host ""
+    Write-Host "  Please ensure all files are present before packaging." -ForegroundColor Yellow
+    exit 1
+}
+Write-Host "  All required files present." -ForegroundColor Green
+
+# ========== DISTRIBUTION FILES ==========
+Write-Host "[2/5] Collecting distribution files..." -ForegroundColor Cyan
+
+$distFiles = @(
+    # Core runtime
+    'ShumeiVPN.exe',
+    'ShumeiVPN.ps1',
+    'ShumeiVPN-lib.ps1',
+    'ShumeiVPN-selfcheck.ps1',
+
+    # Setup & import
+    'Setup.bat',
+    'Setup-ShumeiVPN.ps1',
+    'Import-ShumeiConfig.ps1',
+    'repair-company-openvpn.ps1',
+
+    # Configuration
+    'company-vpn-sites.json',
+    'shumei-config.example.json',
     'config\.ovpn',
-    'config\backup\ca.crt',
-    'config\backup\ta.key',
-    'config\backup\backup.ovpn',
+
+    # Branding
+    'ShumeiVPN.ico',
+    'ShumeiVPN-mark.png',
+    'ShumeiVPN-mark.ico',
+    'ShumeiVPN-logo.png',
+
+    # Documentation
+    'README.md',
+
+    # Tools info
     'tools\README.txt'
 )
 
-$copyIfExists = @(
-    'tools\openvpn-install.exe'
-)
+# Optional: OpenVPN installer
+$optional = @{
+    'tools\openvpn-install.exe' = '数美VPN 安装包'
+}
 
-Write-Host "Creating output directory: $outputDir"
+# ========== CREATE OUTPUT ==========
+Write-Host "[3/5] Creating package directory..." -ForegroundColor Cyan
+if (Test-Path $outputDir) { Remove-Item $outputDir -Recurse -Force }
 New-Item -ItemType Directory -Force -Path $outputDir | Out-Null
 
-foreach ($pattern in $include) {
+$count = 0
+foreach ($pattern in $distFiles) {
     $src = Join-Path $script:AppRoot $pattern
     $dst = Join-Path $outputDir $pattern
     $dstDir = Split-Path -Parent $dst
     if (-not (Test-Path $dstDir)) { New-Item -ItemType Directory -Force -Path $dstDir | Out-Null }
-    if (Test-Path $src) {
-        Copy-Item $src $dst -Recurse -Force
-        Write-Host "  + $pattern"
-    } else {
-        Write-Host "  ! Missing: $pattern" -ForegroundColor Yellow
-    }
+    Copy-Item $src $dst -Force
+    Write-Host "  + $pattern"
+    $count++
 }
 
-foreach ($pattern in $copyIfExists) {
-    $src = Join-Path $script:AppRoot $pattern
+foreach ($kv in $optional.GetEnumerator()) {
+    $src = Join-Path $script:AppRoot $kv.Key
     if (Test-Path $src) {
-        $dst = Join-Path $outputDir $pattern
+        $dst = Join-Path $outputDir $kv.Key
         $dstDir = Split-Path -Parent $dst
         if (-not (Test-Path $dstDir)) { New-Item -ItemType Directory -Force -Path $dstDir | Out-Null }
         Copy-Item $src $dst -Force
-        Write-Host "  + $pattern (数美VPN 安装程序已打包)" -ForegroundColor Green
+        Write-Host "  + $($kv.Key) [$($kv.Value)]" -ForegroundColor Green
+        $count++
+    } else {
+        Write-Host "  - $($kv.Key) (not bundled, user will need to install manually)" -ForegroundColor DarkGray
     }
 }
 
-Copy-Item (Join-Path $script:AppRoot 'shumei-config.example.json') (Join-Path $outputDir 'shumei-config.example.json') -Force
+# Create first-run instructions
+$readmeLines = @()
+$readmeLines += '========================================'
+$readmeLines += '  ShumeiVPN - Quick Start'
+$readmeLines += '========================================'
+$readmeLines += ''
+$readmeLines += '[Setup Steps]'
+$readmeLines += ''
+$readmeLines += '1. Double-click Setup.bat'
+$readmeLines += '   - Auto-detects and installs ShumeiVPN'
+$readmeLines += '   - Skips if OpenVPN is already installed'
+$readmeLines += ''
+$readmeLines += '2. On first launch, import your config:'
+$readmeLines += '   - The import panel appears automatically'
+$readmeLines += '   - Select cert files from company email'
+$readmeLines += '   - Enter username and password (if provided)'
+$readmeLines += '   - Click "Import"'
+$readmeLines += ''
+$readmeLines += '3. Done!'
+$readmeLines += '   - Click "Connect" to join company network'
+$readmeLines += '   - Use "Sites" tab to check intranet access'
+$readmeLines += '   - Use "Logs" tab to view connection logs'
+$readmeLines += ''
+$readmeLines += '[Notes]'
+$readmeLines += ''
+$readmeLines += '- Administrator privileges required'
+$readmeLines += '- If tools\ folder contains installer, Setup auto-installs'
+$readmeLines += '- Config files come from company email attachment'
+$readmeLines += '- For help, see README.md or contact IT support'
+$readmeLines += ''
+$readmeLines += '[Key Files]'
+$readmeLines += ''
+$readmeLines += '  ShumeiVPN.exe         - Main program'
+$readmeLines += '  Setup.bat             - One-click setup'
+$readmeLines += '  company-vpn-sites.json - Site checklist'
+$readmeLines += '  config\.ovpn           - VPN template'
+Set-Content -Path (Join-Path $outputDir 'QuickStart.txt') -Value ($readmeLines -join [Environment]::NewLine) -Encoding UTF8
+Write-Host "  + QuickStart.txt"
 
-Write-Host ""
-Write-Host "Creating zip archive: $zipPath"
+Write-Host "  Total: $count files" -ForegroundColor Green
+
+# ========== INTEGRITY CHECK ==========
+Write-Host "[4/5] Verifying package integrity..." -ForegroundColor Cyan
+
+$checkFiles = @(
+    'ShumeiVPN.exe',
+    'ShumeiVPN.ps1',
+    'Setup.bat',
+    'Setup-ShumeiVPN.ps1',
+    'QuickStart.txt'
+)
+
+$allOk = $true
+foreach ($f in $checkFiles) {
+    $p = Join-Path $outputDir $f
+    if (Test-Path $p) {
+        Write-Host "  OK: $f"
+    } else {
+        Write-Host "  MISSING: $f" -ForegroundColor Red
+        $allOk = $false
+    }
+}
+
+# Ensure no personal certs leaked
+$leaked = Get-ChildItem $outputDir -Recurse -Include '*.crt','*.key','*.auth' -ErrorAction SilentlyContinue
+if ($leaked) {
+    Write-Host "  WARNING: Sensitive files found in package!" -ForegroundColor Red
+    foreach ($l in $leaked) { Write-Host "    $($l.FullName)" -ForegroundColor Red }
+    $allOk = $false
+} else {
+    Write-Host "  No sensitive files (crt/key/auth) in package." -ForegroundColor Green
+}
+
+if (-not $allOk) {
+    Write-Host "  Package integrity check FAILED." -ForegroundColor Red
+    exit 1
+}
+
+# ========== CREATE ZIP ==========
+Write-Host "[5/5] Creating zip archive..." -ForegroundColor Cyan
 
 if (Test-Path $zipPath) { Remove-Item $zipPath -Force }
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 [System.IO.Compression.ZipFile]::CreateFromDirectory($outputDir, $zipPath)
 
 $zipSize = (Get-Item $zipPath).Length
-Write-Host "Done!" -ForegroundColor Green
+$fileCount = (Get-ChildItem $outputDir -Recurse -File).Count
+
 Write-Host ""
-Write-Host "Package: $zipPath"
-Write-Host "Size: $([Math]::Round($zipSize / 1MB, 1)) MB"
+Write-Host "========================================" -ForegroundColor Green
+Write-Host "  Package Complete!" -ForegroundColor Green
+Write-Host "========================================" -ForegroundColor Green
 Write-Host ""
-Write-Host "Contents ready in: $outputDir"
+Write-Host "  Output : $outputDir"
+Write-Host "  Zip    : $zipPath"
+Write-Host "  Size   : $([Math]::Round($zipSize / 1MB, 1)) MB"
+Write-Host "  Files  : $fileCount"
 Write-Host ""
-Write-Host "To share with colleagues:" -ForegroundColor Cyan
-Write-Host "  1. Send them the zip file"
-Write-Host "  2. They extract it anywhere"
-Write-Host "  3. They double-click Setup.bat"
-Write-Host "  4. (Optional) Place 数美VPN installer in tools\ before zipping"
+Write-Host "  To share: send the .zip file to colleagues." -ForegroundColor Cyan
+Write-Host "  They extract and double-click Setup.bat" -ForegroundColor Cyan
+Write-Host ""
