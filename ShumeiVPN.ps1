@@ -1116,7 +1116,7 @@ if (Test-Path $script:LogoPath) {
 
 $appName = New-Label 'ShumeiVPN' 64 10 160 24 14 $true $Colors.Ink
 $header.Controls.Add($appName)
-$heroTitle = New-Label '正在读取状态' 64 34 360 20 9 $false $Colors.Muted
+$heroTitle = New-Label '正在读取状态' 64 34 360 20 10 $true $Colors.Ink
 $header.Controls.Add($heroTitle)
 $heroSubtitle = New-Label '服务、路由、代理和检测入口会自动刷新' 64 50 0 0 0 $false $null
 $heroSubtitle.Visible = $false
@@ -1265,13 +1265,13 @@ $overviewMeta.Controls.Add((New-Label 'VPN 入口' 18 68 80 20 9 $true $Colors.M
 $lastRemoteValue = New-Label '-' 108 68 760 20 9 $false $Colors.Ink
 $overviewMeta.Controls.Add($lastRemoteValue)
 
-$siteList = New-ListView 14 16 1088 410 @(
+$siteList = New-ListView 12 12 940 380 @(
     @('名称', 120), @('域名', 210), @('IP', 130), @('路由', 90), @('HTTP', 150), @('结果', 80), @('备注', 210)
 )
 $siteTab.Controls.Add($siteList)
 $siteButtons = New-Object Windows.Forms.FlowLayoutPanel
 $siteButtons.Location = New-Object Drawing.Point(14, 438)
-$siteButtons.Size = New-Object Drawing.Size(1088, 42)
+$siteButtons.Size = New-Object Drawing.Size(940, 42)
 $siteButtons.WrapContents = $false
 $siteButtons.AutoScroll = $true
 $siteTab.Controls.Add($siteButtons)
@@ -1287,13 +1287,13 @@ $siteList.Add_DoubleClick({
     }
 })
 
-$routeList = New-ListView 14 16 1088 410 @(
+$routeList = New-ListView 12 12 940 380 @(
     @('目标网段', 220), @('下一跳', 140), @('网卡', 260), @('Metric', 80)
 )
 $routeTab.Controls.Add($routeList)
 $routeButtons = New-Object Windows.Forms.FlowLayoutPanel
 $routeButtons.Location = New-Object Drawing.Point(14, 438)
-$routeButtons.Size = New-Object Drawing.Size(1088, 42)
+$routeButtons.Size = New-Object Drawing.Size(940, 42)
 $routeButtons.WrapContents = $false
 $routeButtons.AutoScroll = $true
 $routeTab.Controls.Add($routeButtons)
@@ -1304,7 +1304,7 @@ $logInfoLabel = New-Label '日志来源：尚未刷新' 14 14 1088 22 9 $false $
 $logTab.Controls.Add($logInfoLabel)
 $logCombo = New-Object Windows.Forms.ComboBox
 $logCombo.Location = New-Object Drawing.Point(14, 42)
-$logCombo.Size = New-Object Drawing.Size(1088, 28)
+$logCombo.Size = New-Object Drawing.Size(940, 28)
 $logCombo.DropDownStyle = 'DropDownList'
 $logCombo.Font = New-Font 9 $false
 $logCombo.Add_SelectedIndexChanged({
@@ -1313,7 +1313,7 @@ $logCombo.Add_SelectedIndexChanged({
 $logTab.Controls.Add($logCombo)
 $logBox = New-Object Windows.Forms.TextBox
 $logBox.Location = New-Object Drawing.Point(14, 76)
-$logBox.Size = New-Object Drawing.Size(1088, 350)
+$logBox.Size = New-Object Drawing.Size(940, 350)
 $logBox.Multiline = $true
 $logBox.ReadOnly = $true
 $logBox.ScrollBars = 'Both'
@@ -1323,7 +1323,7 @@ $logBox.BackColor = [Drawing.Color]::White
 $logTab.Controls.Add($logBox)
 $logButtons = New-Object Windows.Forms.FlowLayoutPanel
 $logButtons.Location = New-Object Drawing.Point(14, 438)
-$logButtons.Size = New-Object Drawing.Size(1088, 42)
+$logButtons.Size = New-Object Drawing.Size(940, 42)
 $logButtons.WrapContents = $false
 $logButtons.AutoScroll = $true
 $logTab.Controls.Add($logButtons)
@@ -1347,7 +1347,7 @@ $toolBox.Font = New-Font 9 $false
 $toolTab.Controls.Add($toolBox)
 $toolButtons = New-Object Windows.Forms.FlowLayoutPanel
 $toolButtons.Location = New-Object Drawing.Point(18, 288)
-$toolButtons.Size = New-Object Drawing.Size(1088, 42)
+$toolButtons.Size = New-Object Drawing.Size(940, 42)
 $toolButtons.WrapContents = $false
 $toolButtons.AutoScroll = $true
 $toolTab.Controls.Add($toolButtons)
@@ -1781,17 +1781,17 @@ $importFileList.BorderStyle = 'FixedSingle'
 $importFileList.HorizontalScrollbar = $true
 $importPanel.Controls.Add($importFileList)
 
-$importBtnAddFiles = New-PrimaryButton '添加文件...' 110 {
+$importBtnAddFiles = New-Button '添加文件...' 110 {
     $dialog = New-Object Windows.Forms.OpenFileDialog
     $dialog.Title = '选择 数美VPN 配置文件'
     $dialog.Filter = '数美VPN 配置文件 (*.crt;*.key;*.ovpn;*.pem)|*.crt;*.key;*.ovpn;*.pem|所有文件 (*.*)|*.*'
     $dialog.Multiselect = $true
     if ($dialog.ShowDialog() -eq 'OK') { Add-ImportFiles $dialog.FileNames }
-}
+} $true
 $importBtnAddFiles.Location = New-Object Drawing.Point(40, 280)
 $importPanel.Controls.Add($importBtnAddFiles)
 
-$importBtnAddFolder = New-SecondaryButton '添加文件夹...' 120 {
+$importBtnAddFolder = New-Button '添加文件夹...' 120 {
     $dialog = New-Object Windows.Forms.FolderBrowserDialog
     $dialog.Description = '选择包含 数美VPN 配置文件的文件夹'
     if ($dialog.ShowDialog() -eq 'OK') { Add-ImportFiles @($dialog.SelectedPath) }
@@ -1799,7 +1799,7 @@ $importBtnAddFolder = New-SecondaryButton '添加文件夹...' 120 {
 $importBtnAddFolder.Location = New-Object Drawing.Point(160, 280)
 $importPanel.Controls.Add($importBtnAddFolder)
 
-$importBtnClear = New-SecondaryButton '清除' 70 { Clear-ImportFiles }
+$importBtnClear = New-Button '清除' 70 { Clear-ImportFiles }
 $importBtnClear.Location = New-Object Drawing.Point(290, 280)
 $importPanel.Controls.Add($importBtnClear)
 
@@ -1832,7 +1832,7 @@ $importPanel.Controls.Add($importShowPass)
 $importStatus = New-Label '请选择公司邮件中收到的 数美VPN 配置文件（ca.crt、ta.key、.crt、.key），支持多选文件或整个文件夹' 40 420 740 40 9 $false $Colors.Muted
 $importPanel.Controls.Add($importStatus)
 
-$importBtn = New-PrimaryButton '开始导入' 130 { Do-ImportConfig }
+$importBtn = New-Button '开始导入' 130 { Do-ImportConfig } $true
 $importBtn.Location = New-Object Drawing.Point(40, 470)
 $importPanel.Controls.Add($importBtn)
 
