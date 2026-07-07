@@ -128,20 +128,21 @@ $script:ProgressValue = 0
 $script:ProgressMaximum = 1
 
 $Colors = @{
-    Bg = [Drawing.Color]::FromArgb(246, 248, 252)
+    Bg = [Drawing.Color]::FromArgb(248, 250, 252)
     Card = [Drawing.Color]::White
-    Ink = [Drawing.Color]::FromArgb(20, 28, 40)
-    Muted = [Drawing.Color]::FromArgb(86, 98, 116)
-    Line = [Drawing.Color]::FromArgb(214, 224, 236)
-    Teal = [Drawing.Color]::FromArgb(24, 196, 184)
-    Blue = [Drawing.Color]::FromArgb(35, 92, 204)
-    Green = [Drawing.Color]::FromArgb(30, 132, 73)
-    GreenBg = [Drawing.Color]::FromArgb(220, 248, 232)
-    Amber = [Drawing.Color]::FromArgb(166, 111, 22)
-    AmberBg = [Drawing.Color]::FromArgb(255, 243, 214)
-    Red = [Drawing.Color]::FromArgb(176, 50, 50)
-    RedBg = [Drawing.Color]::FromArgb(255, 228, 228)
-    SoftBlue = [Drawing.Color]::FromArgb(232, 240, 255)
+    CardBorder = [Drawing.Color]::FromArgb(226, 232, 240)
+    Ink = [Drawing.Color]::FromArgb(15, 23, 42)
+    Muted = [Drawing.Color]::FromArgb(100, 116, 139)
+    Line = [Drawing.Color]::FromArgb(226, 232, 240)
+    Blue = [Drawing.Color]::FromArgb(42, 120, 214)
+    BlueHover = [Drawing.Color]::FromArgb(30, 100, 190)
+    Green = [Drawing.Color]::FromArgb(12, 163, 12)
+    GreenBg = [Drawing.Color]::FromArgb(220, 252, 231)
+    Amber = [Drawing.Color]::FromArgb(217, 119, 6)
+    AmberBg = [Drawing.Color]::FromArgb(254, 243, 199)
+    Red = [Drawing.Color]::FromArgb(208, 59, 59)
+    RedBg = [Drawing.Color]::FromArgb(254, 226, 226)
+    SoftBlue = [Drawing.Color]::FromArgb(239, 246, 255)
 }
 
 function New-Font($size, $bold = $false) {
@@ -173,20 +174,30 @@ function New-Card($x, $y, $w, $h) {
 function New-Button($text, $w, $handler, $primary = $false) {
     $button = New-Object Windows.Forms.Button
     $button.Text = $text
-    $button.Size = New-Object Drawing.Size($w, 34)
+    $button.Size = New-Object Drawing.Size($w, 32)
     $button.Font = New-Font 9 $false
     $button.FlatStyle = 'Flat'
+    $button.FlatAppearance.BorderSize = 1
     $button.FlatAppearance.BorderColor = if ($primary) { $Colors.Blue } else { $Colors.Line }
     $button.BackColor = if ($primary) { $Colors.Blue } else { [Drawing.Color]::White }
     $button.ForeColor = if ($primary) { [Drawing.Color]::White } else { $Colors.Ink }
+    $button.TextAlign = 'MiddleCenter'
     $button.Tag = [pscustomobject]@{
         Normal = $button.BackColor
-        Hover = if ($primary) { [Drawing.Color]::FromArgb(25, 83, 194) } else { $Colors.SoftBlue }
+        Hover = if ($primary) { $Colors.BlueHover } else { $Colors.SoftBlue }
+        Border = $button.FlatAppearance.BorderColor
     }
     $button.Cursor = [Windows.Forms.Cursors]::Hand
-    $button.Add_MouseEnter({ $this.BackColor = $this.Tag.Hover })
-    $button.Add_MouseLeave({ $this.BackColor = $this.Tag.Normal })
+    $button.Add_MouseEnter({
+        $this.BackColor = $this.Tag.Hover
+        if (-not $this.Tag.IsPrimary) { $this.FlatAppearance.BorderColor = $Colors.Blue }
+    })
+    $button.Add_MouseLeave({
+        $this.BackColor = $this.Tag.Normal
+        $this.FlatAppearance.BorderColor = $this.Tag.Border
+    })
     $button.Add_Click($handler)
+    $button.Tag.IsPrimary = $primary
     return $button
 }
 
@@ -1030,89 +1041,97 @@ function Poll-Checks {
 
 $form = New-Object Windows.Forms.Form
 $form.Text = 'ShumeiVPN'
-$form.Size = New-Object Drawing.Size(1180, 910)
-$form.MinimumSize = New-Object Drawing.Size(920, 650)
+$form.Size = New-Object Drawing.Size(1020, 720)
+$form.MinimumSize = New-Object Drawing.Size(860, 560)
 $form.StartPosition = 'CenterScreen'
 $form.Font = New-Font 9 $false
 $form.BackColor = $Colors.Bg
 $form.AutoScroll = $true
 if (Test-Path $script:IconPath) { $form.Icon = New-Object Drawing.Icon($script:IconPath) }
 
-$header = New-Card 18 16 1126 116
-$header.BackColor = [Drawing.Color]::FromArgb(250, 252, 255)
+$header = New-Card 14 12 974 64
+$header.BackColor = [Drawing.Color]::White
 $form.Controls.Add($header)
 
 if (Test-Path $script:LogoPath) {
     $logo = New-Object Windows.Forms.PictureBox
     $logo.Image = [Drawing.Image]::FromFile($script:LogoPath)
     $logo.SizeMode = 'Zoom'
-    $logo.Location = New-Object Drawing.Point(24, 24)
-    $logo.Size = New-Object Drawing.Size(64, 64)
+    $logo.Location = New-Object Drawing.Point(18, 14)
+    $logo.Size = New-Object Drawing.Size(36, 36)
     $header.Controls.Add($logo)
 }
 
-$appName = New-Label 'ShumeiVPN' 106 22 220 28 18 $true $Colors.Ink
+$appName = New-Label 'ShumeiVPN' 64 10 160 24 14 $true $Colors.Ink
 $header.Controls.Add($appName)
-$heroTitle = New-Label '正在读取状态' 106 56 420 26 12 $true $Colors.Ink
+$heroTitle = New-Label '正在读取状态' 64 34 360 20 9 $false $Colors.Muted
 $header.Controls.Add($heroTitle)
-$heroSubtitle = New-Label '服务、路由、代理和检测入口会自动刷新' 106 82 560 22 9 $false $Colors.Muted
-$header.Controls.Add($heroSubtitle)
+$heroSubtitle = New-Label '服务、路由、代理和检测入口会自动刷新' 64 50 0 0 0 $false $null
+$heroSubtitle.Visible = $false
 
 $statusPill = New-Object Windows.Forms.Panel
-$statusPill.Location = New-Object Drawing.Point(940, 28)
-$statusPill.Size = New-Object Drawing.Size(150, 44)
+$statusPill.Location = New-Object Drawing.Point(720, 14)
+$statusPill.Size = New-Object Drawing.Size(110, 36)
 $statusPill.BackColor = $Colors.AmberBg
-$statusPill.BorderStyle = 'FixedSingle'
 $header.Controls.Add($statusPill)
-$statusText = New-Label '加载中' 0 8 148 24 12 $true $Colors.Amber
+$statusText = New-Label '加载中' 0 6 108 24 11 $true $Colors.Amber
 $statusText.TextAlign = 'MiddleCenter'
 $statusPill.Controls.Add($statusText)
 
 $buttonStrip = New-Object Windows.Forms.FlowLayoutPanel
-$buttonStrip.Location = New-Object Drawing.Point(680, 80)
-$buttonStrip.Size = New-Object Drawing.Size(430, 36)
+$buttonStrip.Location = New-Object Drawing.Point(340, 22)
+$buttonStrip.Size = New-Object Drawing.Size(370, 34)
 $buttonStrip.FlowDirection = 'RightToLeft'
 $buttonStrip.WrapContents = $false
 $header.Controls.Add($buttonStrip)
 
-[void]$buttonStrip.Controls.Add((New-Button '刷新' 72 { Refresh-Status; Refresh-RoutesTable; Refresh-SitesTable $false }))
-[void]$buttonStrip.Controls.Add((New-Button '断开' 72 { Stop-Service $script:ServiceName -Force -ErrorAction SilentlyContinue; Refresh-Status }))
-[void]$buttonStrip.Controls.Add((New-Button '重新连接' 88 { Add-Activity '正在请求重新连接 VPN...'; Invoke-ServiceAction 'restart'; Set-Progress 0 1 '正在重新连接...'; Add-Activity '重新连接命令已发送。' }))
-[void]$buttonStrip.Controls.Add((New-Button '启动连接' 88 { Add-Activity '正在启动 VPN 服务...'; Invoke-ServiceAction 'start'; Set-Progress 0 1 '正在启动 VPN...'; Add-Activity '启动命令已发送。' } $true))
+[void]$buttonStrip.Controls.Add((New-Button '刷新' 64 { Refresh-Status; Refresh-RoutesTable; Refresh-SitesTable $false }))
+[void]$buttonStrip.Controls.Add((New-Button '断开' 64 { Stop-Service $script:ServiceName -Force -ErrorAction SilentlyContinue; Refresh-Status }))
+[void]$buttonStrip.Controls.Add((New-Button '重新连接' 80 { Add-Activity '正在请求重新连接 VPN...'; Invoke-ServiceAction 'restart'; Set-Progress 0 1 '正在重新连接...'; Add-Activity '重新连接命令已发送。' }))
+[void]$buttonStrip.Controls.Add((New-Button '启动连接' 80 { Add-Activity '正在启动 VPN 服务...'; Invoke-ServiceAction 'start'; Set-Progress 0 1 '正在启动 VPN...'; Add-Activity '启动命令已发送。' } $true))
 
-$cardY = 148
-$cardW = 210
-$cardGap = 18
+$cardY = 96
+$cardW = 182
+$cardGap = 14
 $metricCards = @()
 for ($i = 0; $i -lt 5; $i++) {
-    $card = New-Card (18 + ($cardW + $cardGap) * $i) $cardY $cardW 86
+    $card = New-Card (14 + ($cardW + $cardGap) * $i) $cardY $cardW 68
+    $card.BackColor = [Drawing.Color]::White
+    $card.Padding = New-Object Windows.Forms.Padding(0)
     $form.Controls.Add($card)
+    $accent = New-Object Windows.Forms.Panel
+    $accent.Size = New-Object Drawing.Size(3, 68)
+    $accent.Location = New-Object Drawing.Point(0, 0)
+    $accent.BackColor = $Colors.Line
+    $accent.Tag = 'accent'
+    $card.Controls.Add($accent)
     $metricCards += $card
 }
 
-$metricCards[0].Controls.Add((New-Label 'VPN 地址' 16 12 150 20 9 $false $Colors.Muted))
-$cardIpValue = New-Label '-' 16 38 174 28 15 $true $Colors.Ink
+$metricCards[0].Controls.Add((New-Label 'VPN 地址' 14 8 150 18 8 $false $Colors.Muted))
+$cardIpValue = New-Label '-' 14 30 160 26 14 $true $Colors.Ink
 $metricCards[0].Controls.Add($cardIpValue)
+$metricCards[0].Controls['accent'].BackColor = $Colors.Blue
 
-$metricCards[1].Controls.Add((New-Label 'VPN 路由' 16 12 150 20 9 $false $Colors.Muted))
-$cardRouteValue = New-Label '-' 16 36 174 30 18 $true $Colors.Blue
+$metricCards[1].Controls.Add((New-Label 'VPN 路由' 14 8 150 18 8 $false $Colors.Muted))
+$cardRouteValue = New-Label '-' 14 30 160 26 15 $true $Colors.Blue
 $metricCards[1].Controls.Add($cardRouteValue)
 
-$metricCards[2].Controls.Add((New-Label '入口可达' 16 12 150 20 9 $false $Colors.Muted))
-$cardSiteValue = New-Label '-/-' 16 36 174 30 18 $true $Colors.Green
+$metricCards[2].Controls.Add((New-Label '入口可达' 14 8 150 18 8 $false $Colors.Muted))
+$cardSiteValue = New-Label '-/-' 14 30 160 26 15 $true $Colors.Green
 $metricCards[2].Controls.Add($cardSiteValue)
 
-$metricCards[3].Controls.Add((New-Label '代理旁路' 16 12 150 20 9 $false $Colors.Muted))
-$cardProxyValue = New-Label '-' 16 38 174 28 15 $true $Colors.Ink
+$metricCards[3].Controls.Add((New-Label '代理旁路' 14 8 150 18 8 $false $Colors.Muted))
+$cardProxyValue = New-Label '-' 14 30 160 26 13 $true $Colors.Ink
 $metricCards[3].Controls.Add($cardProxyValue)
 
-$metricCards[4].Controls.Add((New-Label '连接入口' 16 12 150 20 9 $false $Colors.Muted))
-$cardRemoteValue = New-Label '-' 16 38 174 28 9 $true $Colors.Ink
+$metricCards[4].Controls.Add((New-Label '连接入口' 14 8 150 18 8 $false $Colors.Muted))
+$cardRemoteValue = New-Label '-' 14 30 160 26 9 $true $Colors.Ink
 $metricCards[4].Controls.Add($cardRemoteValue)
 
 $tabs = New-Object Windows.Forms.TabControl
-$tabs.Location = New-Object Drawing.Point(18, 252)
-$tabs.Size = New-Object Drawing.Size(1126, 468)
+$tabs.Location = New-Object Drawing.Point(14, 178)
+$tabs.Size = New-Object Drawing.Size(976, 408)
 $tabs.Font = New-Font 9 $false
 $form.Controls.Add($tabs)
 
@@ -1152,25 +1171,25 @@ $tabs.Add_SelectedIndexChanged({
     }
 })
 
-$overviewInfo = New-Card 16 18 1068 190
+$overviewInfo = New-Card 14 14 940 150
 $overviewTab.Controls.Add($overviewInfo)
-$overviewInfo.Controls.Add((New-Label '运行状态' 18 16 120 24 11 $true $Colors.Ink))
-$overviewInfo.Controls.Add((New-Label '核心服务' 20 54 110 22 9 $true $Colors.Muted))
-$serviceValue = New-Label '-' 142 54 860 22 9 $false $Colors.Ink
+$overviewInfo.Controls.Add((New-Label '运行状态' 16 12 100 22 10 $true $Colors.Ink))
+$overviewInfo.Controls.Add((New-Label '核心服务' 18 44 80 20 9 $true $Colors.Muted))
+$serviceValue = New-Label '-' 108 44 800 20 9 $false $Colors.Ink
 $overviewInfo.Controls.Add($serviceValue)
-$overviewInfo.Controls.Add((New-Label '交互服务' 20 82 110 22 9 $true $Colors.Muted))
-$interactiveValue = New-Label '-' 142 82 860 22 9 $false $Colors.Ink
+$overviewInfo.Controls.Add((New-Label '交互服务' 18 68 80 20 9 $true $Colors.Muted))
+$interactiveValue = New-Label '-' 108 68 800 20 9 $false $Colors.Ink
 $overviewInfo.Controls.Add($interactiveValue)
-$overviewInfo.Controls.Add((New-Label '连接入口' 20 110 110 22 9 $true $Colors.Muted))
-$remoteValue = New-Label '-' 142 110 860 22 9 $false $Colors.Ink
+$overviewInfo.Controls.Add((New-Label '连接入口' 18 92 80 20 9 $true $Colors.Muted))
+$remoteValue = New-Label '-' 108 92 800 20 9 $false $Colors.Ink
 $overviewInfo.Controls.Add($remoteValue)
-$overviewInfo.Controls.Add((New-Label '系统代理' 20 138 110 22 9 $true $Colors.Muted))
-$proxyValue = New-Label '-' 142 138 860 22 9 $false $Colors.Ink
+$overviewInfo.Controls.Add((New-Label '系统代理' 18 116 80 20 9 $true $Colors.Muted))
+$proxyValue = New-Label '-' 108 116 800 20 9 $false $Colors.Ink
 $overviewInfo.Controls.Add($proxyValue)
 
 $overviewButtons = New-Object Windows.Forms.FlowLayoutPanel
-$overviewButtons.Location = New-Object Drawing.Point(16, 226)
-$overviewButtons.Size = New-Object Drawing.Size(1068, 40)
+$overviewButtons.Location = New-Object Drawing.Point(14, 176)
+$overviewButtons.Size = New-Object Drawing.Size(940, 36)
 $overviewButtons.WrapContents = $false
 $overviewButtons.AutoScroll = $true
 $overviewTab.Controls.Add($overviewButtons)
@@ -1182,14 +1201,14 @@ $remoteCheckButton2 = New-Button '检测 VPN 入口' 112 { Test-Remotes }
 [void]$overviewButtons.Controls.Add((New-Button '导出诊断' 90 { Export-DiagnosticReport }))
 [void]$overviewButtons.Controls.Add((New-Button '打开检测清单' 110 { if (Test-Path $script:SitesPath) { Start-Process notepad.exe $script:SitesPath } }))
 
-$overviewMeta = New-Card 16 286 1068 150
+$overviewMeta = New-Card 14 226 940 120
 $overviewTab.Controls.Add($overviewMeta)
-$overviewMeta.Controls.Add((New-Label '最近检测' 18 16 120 24 11 $true $Colors.Ink))
-$overviewMeta.Controls.Add((New-Label '公司入口' 20 54 110 22 9 $true $Colors.Muted))
-$lastTestValue = New-Label '-' 142 54 500 22 9 $false $Colors.Ink
+$overviewMeta.Controls.Add((New-Label '最近检测' 16 12 100 22 10 $true $Colors.Ink))
+$overviewMeta.Controls.Add((New-Label '公司入口' 18 44 80 20 9 $true $Colors.Muted))
+$lastTestValue = New-Label '-' 108 44 760 20 9 $false $Colors.Ink
 $overviewMeta.Controls.Add($lastTestValue)
-$overviewMeta.Controls.Add((New-Label 'VPN 入口' 20 82 110 22 9 $true $Colors.Muted))
-$lastRemoteValue = New-Label '-' 142 82 500 22 9 $false $Colors.Ink
+$overviewMeta.Controls.Add((New-Label 'VPN 入口' 18 68 80 20 9 $true $Colors.Muted))
+$lastRemoteValue = New-Label '-' 108 68 760 20 9 $false $Colors.Ink
 $overviewMeta.Controls.Add($lastRemoteValue)
 
 $siteList = New-ListView 14 16 1088 410 @(
@@ -1297,17 +1316,16 @@ function Refresh-ToolBox {
     ) -join [Environment]::NewLine
 }
 
-$activityPanel = New-Card 18 734 1126 126
+$activityPanel = New-Card 14 600 976 100
 $form.Controls.Add($activityPanel)
-$activityTitle = New-Label '活动流' 16 10 92 22 10 $true $Colors.Ink
+$activityTitle = New-Label '活动流' 14 6 80 20 9 $true $Colors.Ink
 $activityPanel.Controls.Add($activityTitle)
-$progressLabel = New-Label '就绪' 124 10 620 22 9 $false $Colors.Muted
+$progressLabel = New-Label '就绪' 100 6 500 20 9 $false $Colors.Muted
 $activityPanel.Controls.Add($progressLabel)
 $progressTrack = New-Object Windows.Forms.Panel
-$progressTrack.Location = New-Object Drawing.Point(760, 12)
-$progressTrack.Size = New-Object Drawing.Size(340, 18)
+$progressTrack.Location = New-Object Drawing.Point(620, 8)
+$progressTrack.Size = New-Object Drawing.Size(340, 16)
 $progressTrack.BackColor = $Colors.SoftBlue
-$progressTrack.BorderStyle = 'FixedSingle'
 $activityPanel.Controls.Add($progressTrack)
 $progressBar = New-Object Windows.Forms.Panel
 $progressBar.Location = New-Object Drawing.Point(0, 0)
@@ -1315,22 +1333,22 @@ $progressBar.Size = New-Object Drawing.Size(0, 16)
 $progressBar.BackColor = $Colors.Blue
 $progressTrack.Controls.Add($progressBar)
 $activityBox = New-Object Windows.Forms.TextBox
-$activityBox.Location = New-Object Drawing.Point(16, 38)
-$activityBox.Size = New-Object Drawing.Size(1084, 72)
+$activityBox.Location = New-Object Drawing.Point(14, 32)
+$activityBox.Size = New-Object Drawing.Size(940, 56)
 $activityBox.Multiline = $true
 $activityBox.ReadOnly = $true
 $activityBox.ScrollBars = 'Vertical'
-$activityBox.BackColor = [Drawing.Color]::FromArgb(250, 252, 255)
-$activityBox.BorderStyle = 'FixedSingle'
+$activityBox.BackColor = [Drawing.Color]::FromArgb(248, 250, 252)
+$activityBox.BorderStyle = 'None'
 $activityBox.Font = New-Object Drawing.Font('Consolas', 8.5)
 $activityPanel.Controls.Add($activityBox)
 Add-Activity 'ShumeiVPN 已启动，等待操作。'
 
 $contentSplit = New-Object Windows.Forms.SplitContainer
 $contentSplit.Orientation = 'Horizontal'
-$contentSplit.SplitterWidth = 7
-$contentSplit.Panel1MinSize = 300
-$contentSplit.Panel2MinSize = 110
+$contentSplit.SplitterWidth = 5
+$contentSplit.Panel1MinSize = 240
+$contentSplit.Panel2MinSize = 90
 $contentSplit.BackColor = $Colors.Bg
 $contentSplit.Panel1.BackColor = $Colors.Bg
 $contentSplit.Panel2.BackColor = $Colors.Bg
@@ -1375,35 +1393,35 @@ function Resize-ListColumns($listView, [int[]]$widths, $fillIndex) {
 function Apply-ResponsiveLayout {
     if (-not $form -or -not $tabs -or -not $activityPanel -or -not $contentSplit) { return }
 
-    $margin = 18
-    $gap = 18
+    $margin = 14
+    $gap = 14
     $clientW = [Math]::Max($form.MinimumSize.Width - 16, $form.ClientSize.Width)
     $clientH = [Math]::Max($form.MinimumSize.Height - 39, $form.ClientSize.Height)
-    $contentW = [Math]::Max(960, $clientW - ($margin * 2))
+    $contentW = [Math]::Max(860, $clientW - ($margin * 2))
 
-    Set-ControlBounds $header $margin 16 $contentW 116
-    Set-ControlBounds $statusPill ($contentW - 186) 28 150 44
-    Set-ControlBounds $buttonStrip ($contentW - 466) 78 430 38
-    Set-ControlBounds $heroTitle 106 56 ([Math]::Max(340, $contentW - 520)) 26
-    Set-ControlBounds $heroSubtitle 106 82 ([Math]::Max(420, $contentW - 560)) 22
+    Set-ControlBounds $header $margin 12 $contentW 64
+    Set-ControlBounds $statusPill ($contentW - 152) 14 110 36
+    Set-ControlBounds $buttonStrip ($contentW - 530) 22 370 34
+    Set-ControlBounds $heroTitle 64 34 ([Math]::Max(200, $contentW - 600)) 20
+    Set-ControlBounds $heroSubtitle 0 0 0 0
 
-    $cardY = 148
+    $cardY = 96
     $cardW = [Math]::Floor(($contentW - ($gap * 4)) / 5)
     for ($i = 0; $i -lt $metricCards.Count; $i++) {
         $cardX = $margin + (($cardW + $gap) * $i)
-        Set-ControlBounds $metricCards[$i] $cardX $cardY $cardW 86
+        Set-ControlBounds $metricCards[$i] $cardX $cardY $cardW 68
         foreach ($child in $metricCards[$i].Controls) {
-            if ($child.Location.X -ge 16) {
-                $child.Width = [Math]::Max(80, $cardW - 32)
+            if ($child.Tag -ne 'accent' -and $child.Location.X -ge 14) {
+                $child.Width = [Math]::Max(60, $cardW - 28)
             }
         }
     }
 
-    $tabsY = 252
-    $splitH = [Math]::Max(430, $clientH - $tabsY - $margin)
+    $tabsY = 178
+    $splitH = [Math]::Max(380, $clientH - $tabsY - $margin)
     Set-ControlBounds $contentSplit $margin $tabsY $contentW $splitH
-    if (-not $script:ActivityLayoutInitialized -and $contentSplit.Height -gt 420) {
-        $contentSplit.SplitterDistance = [Math]::Max($contentSplit.Panel1MinSize, $contentSplit.Height - 187)
+    if (-not $script:ActivityLayoutInitialized -and $contentSplit.Height -gt 360) {
+        $contentSplit.SplitterDistance = [Math]::Max($contentSplit.Panel1MinSize, $contentSplit.Height - 140)
         $script:ActivityLayoutInitialized = $true
     } elseif ($contentSplit.SplitterDistance -gt ($contentSplit.Height - $contentSplit.Panel2MinSize)) {
         $contentSplit.SplitterDistance = $contentSplit.Height - $contentSplit.Panel2MinSize
@@ -1411,56 +1429,56 @@ function Apply-ResponsiveLayout {
 
     Set-ControlBounds $tabs 0 0 $contentSplit.Panel1.ClientSize.Width $contentSplit.Panel1.ClientSize.Height
     Set-ControlBounds $activityPanel 0 0 $contentSplit.Panel2.ClientSize.Width $contentSplit.Panel2.ClientSize.Height
-    $activityW = [Math]::Max(500, $activityPanel.ClientSize.Width)
-    $activityH = [Math]::Max(110, $activityPanel.ClientSize.Height)
-    Set-ControlBounds $activityTitle 16 10 92 22
-    Set-ControlBounds $progressLabel 124 10 ([Math]::Max(220, $activityW - 504)) 22
-    Set-ControlBounds $progressTrack ([Math]::Max(430, $activityW - 366)) 12 340 18
+    $activityW = [Math]::Max(400, $activityPanel.ClientSize.Width)
+    $activityH = [Math]::Max(100, $activityPanel.ClientSize.Height)
+    Set-ControlBounds $activityTitle 14 8 80 20
+    Set-ControlBounds $progressLabel 100 8 ([Math]::Max(180, $activityW - 460)) 20
+    Set-ControlBounds $progressTrack ([Math]::Max(340, $activityW - 320)) 10 300 16
     Resize-ProgressFill
-    Set-ControlBounds $activityBox 16 42 ([Math]::Max(500, $activityW - 32)) ([Math]::Max(56, $activityH - 58))
+    Set-ControlBounds $activityBox 14 36 ([Math]::Max(400, $activityW - 28)) ([Math]::Max(48, $activityH - 50))
 
-    $pageW = [Math]::Max(760, $overviewTab.ClientSize.Width)
-    $pageH = [Math]::Max(340, $overviewTab.ClientSize.Height)
-    Set-ControlBounds $overviewInfo 16 18 ($pageW - 32) 170
-    Set-ControlBounds $serviceValue 142 54 ($pageW - 190) 22
-    Set-ControlBounds $interactiveValue 142 82 ($pageW - 190) 22
-    Set-ControlBounds $remoteValue 142 110 ($pageW - 190) 22
-    Set-ControlBounds $proxyValue 142 138 ($pageW - 190) 22
-    Set-ControlBounds $overviewButtons 16 206 ($pageW - 32) 42
-    Set-ControlBounds $overviewMeta 16 266 ($pageW - 32) ([Math]::Max(126, $pageH - 282))
-    Set-ControlBounds $lastTestValue 142 54 ($pageW - 190) 22
-    Set-ControlBounds $lastRemoteValue 142 82 ($pageW - 190) 22
+    $pageW = [Math]::Max(640, $overviewTab.ClientSize.Width)
+    $pageH = [Math]::Max(280, $overviewTab.ClientSize.Height)
+    Set-ControlBounds $overviewInfo 14 14 ($pageW - 28) 150
+    Set-ControlBounds $serviceValue 120 48 ($pageW - 168) 20
+    Set-ControlBounds $interactiveValue 120 72 ($pageW - 168) 20
+    Set-ControlBounds $remoteValue 120 96 ($pageW - 168) 20
+    Set-ControlBounds $proxyValue 120 120 ($pageW - 168) 20
+    Set-ControlBounds $overviewButtons 14 176 ($pageW - 28) 36
+    Set-ControlBounds $overviewMeta 14 226 ($pageW - 28) ([Math]::Max(100, $pageH - 240))
+    Set-ControlBounds $lastTestValue 120 48 ($pageW - 168) 20
+    Set-ControlBounds $lastRemoteValue 120 72 ($pageW - 168) 20
 
     foreach ($pair in @(
-        @{ Tab = $siteTab; List = $siteList; Buttons = $siteButtons; Columns = [int[]]@(120, 210, 130, 90, 150, 80, 210); Fill = 6 },
-        @{ Tab = $routeTab; List = $routeList; Buttons = $routeButtons; Columns = [int[]]@(220, 140, 260, 80); Fill = 2 }
+        @{ Tab = $siteTab; List = $siteList; Buttons = $siteButtons; Columns = [int[]]@(100, 180, 110, 70, 120, 70, 180); Fill = 6 },
+        @{ Tab = $routeTab; List = $routeList; Buttons = $routeButtons; Columns = [int[]]@(200, 120, 220, 70); Fill = 2 }
     )) {
-        $tw = [Math]::Max(760, $pair.Tab.ClientSize.Width)
-        $th = [Math]::Max(340, $pair.Tab.ClientSize.Height)
-        Set-ControlBounds $pair.List 14 16 ($tw - 28) ([Math]::Max(230, $th - 72))
-        Set-ControlBounds $pair.Buttons 14 ($th - 46) ($tw - 28) 42
+        $tw = [Math]::Max(640, $pair.Tab.ClientSize.Width)
+        $th = [Math]::Max(260, $pair.Tab.ClientSize.Height)
+        Set-ControlBounds $pair.List 12 12 ($tw - 24) ([Math]::Max(180, $th - 66))
+        Set-ControlBounds $pair.Buttons 12 ($th - 42) ($tw - 24) 36
         Resize-ListColumns $pair.List $pair.Columns $pair.Fill
     }
 
-    $logW = [Math]::Max(760, $logTab.ClientSize.Width)
-    $logH = [Math]::Max(340, $logTab.ClientSize.Height)
-    Set-ControlBounds $logInfoLabel 14 14 ($logW - 28) 22
-    Set-ControlBounds $logCombo 14 42 ($logW - 28) 28
-    Set-ControlBounds $logBox 14 76 ($logW - 28) ([Math]::Max(170, $logH - 132))
-    Set-ControlBounds $logButtons 14 ($logH - 46) ($logW - 28) 42
+    $logW = [Math]::Max(640, $logTab.ClientSize.Width)
+    $logH = [Math]::Max(260, $logTab.ClientSize.Height)
+    Set-ControlBounds $logInfoLabel 12 10 ($logW - 24) 20
+    Set-ControlBounds $logCombo 12 34 ($logW - 24) 26
+    Set-ControlBounds $logBox 12 66 ($logW - 24) ([Math]::Max(120, $logH - 118))
+    Set-ControlBounds $logButtons 12 ($logH - 42) ($logW - 24) 36
 
-    $toolW = [Math]::Max(760, $toolTab.ClientSize.Width)
-    $toolH = [Math]::Max(340, $toolTab.ClientSize.Height)
-    $toolTopH = [Math]::Max(220, $toolH - 110)
-    $remoteW = [Math]::Floor(($toolW - 56) * 0.48)
-    $boxW = $toolW - $remoteW - 56
-    Set-ControlBounds $remoteList 18 20 $remoteW $toolTopH
-    Set-ControlBounds $toolBox ($remoteW + 40) 20 $boxW $toolTopH
-    Set-ControlBounds $toolButtons 18 ($toolTopH + 38) ($toolW - 36) 42
-    Resize-ListColumns $remoteList ([int[]]@(260, 90, 120)) 0
+    $toolW = [Math]::Max(640, $toolTab.ClientSize.Width)
+    $toolH = [Math]::Max(260, $toolTab.ClientSize.Height)
+    $toolTopH = [Math]::Max(160, $toolH - 100)
+    $remoteW = [Math]::Floor(($toolW - 50) * 0.48)
+    $boxW = $toolW - $remoteW - 50
+    Set-ControlBounds $remoteList 14 16 $remoteW $toolTopH
+    Set-ControlBounds $toolBox ($remoteW + 34) 16 $boxW $toolTopH
+    Set-ControlBounds $toolButtons 14 ($toolTopH + 32) ($toolW - 28) 36
+    Resize-ListColumns $remoteList ([int[]]@(220, 70, 100)) 0
 
     foreach ($tab in @($overviewTab, $siteTab, $routeTab, $logTab, $toolTab)) {
-        if ($tab) { $tab.AutoScrollMinSize = New-Object Drawing.Size(760, 340) }
+        if ($tab) { $tab.AutoScrollMinSize = New-Object Drawing.Size(640, 260) }
     }
 }
 
