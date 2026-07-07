@@ -123,6 +123,8 @@ $script:RemoteJobProcess = $null
 $script:RemoteJobLines = 0
 $script:CurrentLogPath = $null
 $script:CurrentLogStamp = $null
+$script:LogWatcher = $null
+$script:LogLastPosition = 0
 $script:ActivityLayoutInitialized = $false
 $script:ProgressValue = 0
 $script:ProgressMaximum = 1
@@ -186,6 +188,7 @@ function New-Button($text, $w, $handler, $primary = $false) {
         Normal = $button.BackColor
         Hover = if ($primary) { $Colors.BlueHover } else { $Colors.SoftBlue }
         Border = $button.FlatAppearance.BorderColor
+        IsPrimary = $primary
     }
     $button.Cursor = [Windows.Forms.Cursors]::Hand
     $button.Add_MouseEnter({
@@ -197,7 +200,6 @@ function New-Button($text, $w, $handler, $primary = $false) {
         $this.FlatAppearance.BorderColor = $this.Tag.Border
     })
     $button.Add_Click($handler)
-    $button.Tag.IsPrimary = $primary
     return $button
 }
 
@@ -445,7 +447,57 @@ function Refresh-LogView($force = $false) {
         $script:CurrentLogStamp = $stamp
         $tail = Get-Content -Path $item.FullName -Tail 120 -ErrorAction SilentlyContinue
         $logBox.Text = ("{0}{1}{2}" -f $item.FullName, [Environment]::NewLine, ($tail -join [Environment]::NewLine))
+        $script:LogLastPosition = $item.Length
     }
+}
+
+function Start-LogWatcher {
+    $logPath = Get-SelectedLogPath
+    if (-not $logPath -or -not (Test-Path $logPath)) { return }
+    Stop-LogWatcher
+    $script:LogLastPosition = (Get-Item -LiteralPath $logPath).Length
+    $script:LogWatcher = [pscustomobject]@{ Path = $logPath; Active = $true }
+}
+
+function Stop-LogWatcher {
+    if ($script:LogWatcher) {
+        $script:LogWatcher.Active = $false
+        $script:LogWatcher = $null
+    }
+}
+
+function Poll-LogUpdate {
+    if (-not $script:LogWatcher -or -not $script:LogWatcher.Active) { return }
+    $logPath = $script:LogWatcher.Path
+    if (-not $logPath -or -not (Test-Path $logPath)) { return }
+    if (-not $logBox) { return }
+
+    try {
+        $currentPath = Get-SelectedLogPath
+        if ($currentPath -ne $logPath) {
+            Stop-LogWatcher
+            if ($currentPath) { Start-LogWatcher }
+            return
+        }
+
+        $fs = [System.IO.File]::Open($logPath, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::ReadWrite)
+        if ($fs.Length -gt $script:LogLastPosition) {
+            $fs.Seek($script:LogLastPosition, [System.IO.SeekOrigin]::Begin) | Out-Null
+            $reader = New-Object System.IO.StreamReader($fs)
+            $newContent = $reader.ReadToEnd()
+            $reader.Close()
+            $script:LogLastPosition = $fs.Length
+            if ($newContent) {
+                if ($logBox.TextLength -gt 50000) {
+                    $logBox.Text = $logBox.Text.Substring($logBox.TextLength - 30000)
+                }
+                $logBox.AppendText($newContent)
+                $logBox.SelectionStart = $logBox.TextLength
+                $logBox.ScrollToCaret()
+            }
+        }
+        $fs.Close()
+    } catch {}
 }
 
 function Remove-AdminWlanOverride {
@@ -1100,10 +1152,10 @@ for ($i = 0; $i -lt 5; $i++) {
     $card.Padding = New-Object Windows.Forms.Padding(0)
     $form.Controls.Add($card)
     $accent = New-Object Windows.Forms.Panel
+    $accent.Name = 'accent'
     $accent.Size = New-Object Drawing.Size(3, 68)
     $accent.Location = New-Object Drawing.Point(0, 0)
     $accent.BackColor = $Colors.Line
-    $accent.Tag = 'accent'
     $card.Controls.Add($accent)
     $metricCards += $card
 }
@@ -1166,8 +1218,10 @@ $logTab = Add-Tab '日志'
 $toolTab = Add-Tab '工具'
 
 $tabs.Add_SelectedIndexChanged({
+    Stop-LogWatcher
     if ($tabs.SelectedTab -eq $logTab) {
         Refresh-LogView $true
+        Start-LogWatcher
     }
 })
 
@@ -1493,12 +1547,21 @@ $timer.Add_Tick({
 })
 $timer.Start()
 
+$form.Add_FormClosed({
+    Stop-LogWatcher
+})
+
 $pollTimer = New-Object Windows.Forms.Timer
 $pollTimer.Interval = 500
 $pollTimer.Add_Tick({
     Poll-Checks
 })
 $pollTimer.Start()
+
+$logTimer = New-Object Windows.Forms.Timer
+$logTimer.Interval = 1000
+$logTimer.Add_Tick({ Poll-LogUpdate })
+$logTimer.Start()
 
 $form.Add_Shown({
     Apply-ResponsiveLayout
