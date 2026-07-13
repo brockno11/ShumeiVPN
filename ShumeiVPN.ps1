@@ -2595,6 +2595,7 @@ function Show-ImportPanel {
     $contentSplit.Visible = $false
     $importPanel.Visible = $true
     $importPanel.BringToFront()
+    $importCard.SendToBack()
     $form.AutoScroll = $false
     Apply-ImportLayout
     if ($importBtn) { $importBtn.Enabled = $true; $importBtn.Text = '开始导入' }
@@ -2642,6 +2643,7 @@ function Apply-ImportLayout {
     Set-ControlBounds $importStatus $innerX ($cardY + 452) $innerW 42
     Set-ControlBounds $importBtn $innerX ($cardY + 510) 130 34
     Set-ControlBounds $importCancelBtn ($innerX + 144) ($cardY + 510) 90 34
+    $importCard.SendToBack()
 }
 
 $importPanel = New-Object Windows.Forms.Panel

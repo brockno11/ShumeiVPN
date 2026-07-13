@@ -7,6 +7,7 @@ if (-not $OutputPath) { $OutputPath = Join-Path $repoRoot 'ShumeiVPN.exe' }
 $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 if (-not (Test-Path -LiteralPath $csc)) { throw "C# compiler not found: $csc" }
 $framework = Split-Path -Parent $csc
+$automationAssembly = [System.Management.Automation.PowerShell].Assembly.Location
 
 $arguments = @(
     '/nologo', '/target:winexe', '/platform:anycpu', '/optimize+',
@@ -14,6 +15,7 @@ $arguments = @(
     "/win32icon:$(Join-Path $repoRoot 'ShumeiVPN.ico')",
     "/reference:$(Join-Path $framework 'System.dll')",
     "/reference:$(Join-Path $framework 'System.Windows.Forms.dll')",
+    "/reference:$automationAssembly",
     (Join-Path $repoRoot 'ShumeiVpnLauncher.cs')
 )
 & $csc $arguments
