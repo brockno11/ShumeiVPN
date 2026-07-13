@@ -1,52 +1,50 @@
-# 证书和密钥
+# Personal certificates and private keys
 *.crt
 *.key
 *.pem
 *.p12
 *.pfx
 *.cer
-
-# 认证文件
 *.auth
 
-# OpenVPN 配置文件（包含 remote 地址等敏感信息）
-# config\.ovpn 是模板文件，需要在仓库中
+# Personal OpenVPN profiles; keep only the generic repository template.
 *.ovpn
-!config\.ovpn
+!config/.ovpn
 
-# 编译产物
-ShumeiVPN.exe
+# User-specific application state
+shumei-config.json
+profiles.json
+settings.json
 
-# 诊断报告
+# Diagnostics, temporary files and local backups
 ShumeiVPN-diagnostic-*.txt
-
-# 临时文件
 *.tmp
 *.temp
 *~
+*.bak
+*.backup
+**/repair-backups/
 
-# Windows 系统文件
+# Local build/distribution output. The final installer is uploaded as a GitHub Release asset.
+dist/
+tools/openvpn-install.exe
+
+# IDE and Windows files
+.vs/
+.vscode/
 Thumbs.db
 Desktop.ini
 
-# 敏感目录
-**/repair-backups/
-
-# IDE 文件
-.vs/
-.vscode/
-*.sln
-*.csproj
-
-# 备份文件
-*.bak
-*.backup
-
-# 用户配置（包含用户名等个人信息，模板文件 shumei-config.example.json 在仓库中）
-shumei-config.json
-
-# 分发目录
-dist/
-
-# 打包的 OpenVPN 安装程序（太大，不纳入版本管理）
-tools/openvpn-install.exe
+# Fixed upstream test fixtures that are part of the corresponding source distribution.
+!source/openvpn/**/*.crt
+!source/openvpn/**/*.key
+!source/openvpn/**/*.pem
+!source/openvpn/**/*.ovpn
+!source/openvpn/**/*.sln
+!source/openvpn/**/*.csproj
+!source/drivers/**/*.crt
+!source/drivers/**/*.key
+!source/drivers/**/*.pem
+!source/drivers/**/*.ovpn
+!source/drivers/**/*.sln
+!source/drivers/**/*.csproj

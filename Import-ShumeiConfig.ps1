@@ -20,6 +20,7 @@ Add-Type -AssemblyName System.Drawing
 
 $script:AppRoot = Split-Path -Parent $PSCommandPath
 $script:ConfigPath = Join-Path $script:AppRoot 'shumei-config.json'
+$script:PrivateProfileDir = Join-Path $env:ProgramData 'ShumeiVPN\profiles'
 
 $Colors = @{
     Bg = [Drawing.Color]::FromArgb(246, 248, 252)
@@ -243,25 +244,22 @@ function Install-Config {
         $authContent = "$username`n$($script:UserPassword)"
         Set-Content -Path $authPath -Value $authContent -Encoding ASCII
 
-        Set-ProgressStep 4 5 '保存配置和设置服务...'
+        Set-ProgressStep 4 5 '保存数美VPN 配置...'
         $config = @{
             version = '1.0'
             username = $username
             openvpn = @{
-                install_path = 'C:\Program Files\OpenVPN'
+                install_path = '{approot}\runtime\openvpn\2.7.5'
+                engine_path = '{approot}\runtime\openvpn\2.7.5\bin\openvpn.exe'
                 config_auto_dir = $installDir
-                service_name = 'OpenVPNService'
-                interactive_service_name = 'OpenVPNServiceInteractive'
+                template_ovpn = 'config\.ovpn'
+                service_name = 'ShumeiVPN.Service'
+                interactive_service_name = ''
                 remotes = @(
                     @{ host = 'openv.fengkongcloud.cn'; port = 65001 },
                     @{ host = '111.204.21.153'; port = 65001 }
                 )
-                log_dirs = @(
-                    'C:\ProgramData\OpenVPN\Log',
-                    '{userprofile}\OpenVPN\log',
-                    'C:\Program Files\OpenVPN\log',
-                    'C:\Program Files\OpenVPN\logs'
-                )
+                log_dirs = @('{programdata}\ShumeiVPN\logs')
             }
             company = @{
                 sites_file = 'company-vpn-sites.json'
@@ -270,13 +268,9 @@ function Install-Config {
         $configJson = $config | ConvertTo-Json -Depth 5
         Set-Content -Path $script:ConfigPath -Value $configJson -Encoding UTF8
 
-        Set-Service OpenVPNService -StartupType Automatic -ErrorAction SilentlyContinue
-        try { Stop-Service OpenVPNServiceInteractive -Force -ErrorAction SilentlyContinue } catch {}
-        Restart-Service OpenVPNService -Force -ErrorAction SilentlyContinue
-
         Set-ProgressStep 5 5 '安装完成'
         Show-Step 4
-        $statusLabel.Text = '配置安装成功！数美VPN 服务已重启。'
+        $statusLabel.Text = '配置安装成功！数美VPN 私有 OpenVPN 引擎已就绪。'
         $statusLabel.ForeColor = $Colors.Green
     } catch {
         Show-Status "安装失败: $($_.Exception.Message)" $false
@@ -537,7 +531,7 @@ $installButton = New-PrimaryButton '开始安装' 120 {
     if (-not $script:DetectedUser) { Show-Status '请输入用户名' $false; return }
     if (-not $script:UserPassword) { Show-Status '请输入密码' $false; return }
 
-    $script:OpenVpnConfigAutoDir = 'C:\Program Files\OpenVPN\config-auto'
+    $script:OpenVpnConfigAutoDir = $script:PrivateProfileDir
 
     $previewBox.Text = @(
         "用户名：$($script:DetectedUser)",
@@ -546,7 +540,7 @@ $installButton = New-PrimaryButton '开始安装' 120 {
         "认证文件：$($script:DetectedUser).auth",
         "证书文件：ca.crt, ta.key, $($script:DetectedUser).crt, $($script:DetectedUser).key",
         "VPN 入口：openv.fengkongcloud.cn:65001, 111.204.21.153:65001",
-        "服务状态：将重启 数美VPN 服务"
+        "VPN 引擎：数美VPN 自带 OpenVPN Community 2.7.5"
     ) -join [Environment]::NewLine
 
     $installButton.Enabled = $false
@@ -569,7 +563,7 @@ $nextButton = New-PrimaryButton '下一步 →' 120 {
         if (-not $password) { Show-Status '请输入密码' $false; return }
         $script:DetectedUser = $username
         $script:UserPassword = $password
-        $script:OpenVpnConfigAutoDir = 'C:\Program Files\OpenVPN\config-auto'
+        $script:OpenVpnConfigAutoDir = $script:PrivateProfileDir
 
         $previewBox.Text = @(
             "用户名：$username",
@@ -578,7 +572,7 @@ $nextButton = New-PrimaryButton '下一步 →' 120 {
             "认证文件：$username.auth",
             "证书文件：ca.crt, ta.key, $username.crt, $username.key",
             "VPN 入口：openv.fengkongcloud.cn:65001, 111.204.21.153:65001",
-            "服务状态：将重启 数美VPN 服务"
+            "VPN 引擎：数美VPN 自带 OpenVPN Community 2.7.5"
         ) -join [Environment]::NewLine
 
         Show-Status '请确认以上信息，然后点击"开始安装"' $true

@@ -1,12 +1,20 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Reflection;
 using System.Windows.Forms;
+
+[assembly: AssemblyTitle("数美VPN")]
+[assembly: AssemblyDescription("数美VPN desktop client, built on OpenVPN Community")]
+[assembly: AssemblyCompany("Shumei")]
+[assembly: AssemblyProduct("数美VPN")]
+[assembly: AssemblyVersion("1.0.0.0")]
+[assembly: AssemblyFileVersion("1.0.0.0")]
 
 internal static class ShumeiVpnLauncher
 {
     [STAThread]
-    private static void Main()
+    private static void Main(string[] args)
     {
         string appRoot = AppDomain.CurrentDomain.BaseDirectory;
         string scriptPath = Path.Combine(appRoot, "ShumeiVPN.ps1");
@@ -15,16 +23,22 @@ internal static class ShumeiVpnLauncher
         {
             MessageBox.Show(
                 "ShumeiVPN script was not found:\n" + scriptPath,
-                "ShumeiVPN",
+                "数美VPN",
                 MessageBoxButtons.OK,
                 MessageBoxIcon.Error);
             return;
         }
 
+        string forwarded = "";
+        foreach (string arg in args)
+        {
+            forwarded += " \"" + arg.Replace("\"", "\\\"") + "\"";
+        }
+
         var startInfo = new ProcessStartInfo
         {
             FileName = "powershell.exe",
-            Arguments = "-STA -WindowStyle Hidden -NoProfile -ExecutionPolicy Bypass -File \"" + scriptPath + "\"",
+            Arguments = "-STA -WindowStyle Hidden -NoProfile -ExecutionPolicy Bypass -File \"" + scriptPath + "\"" + forwarded,
             UseShellExecute = true,
             Verb = "runas",
             WindowStyle = ProcessWindowStyle.Hidden,
@@ -39,7 +53,7 @@ internal static class ShumeiVpnLauncher
         {
             MessageBox.Show(
                 "Failed to start ShumeiVPN:\n" + ex.Message,
-                "ShumeiVPN",
+                "数美VPN",
                 MessageBoxButtons.OK,
                 MessageBoxIcon.Error);
         }

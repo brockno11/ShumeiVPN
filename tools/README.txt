@@ -1,3 +1,4 @@
-# 将数美VPN 安装程序 (openvpn-install.exe) 放在此目录中
-# Setup.bat 会自动检测并静默安装
-# 如果不放安装包，用户需要手动安装数美VPN
+# 数美VPN 不再依赖单独的官方 OpenVPN 安装程序。
+# OpenVPN Community 引擎位于 runtime\openvpn\2.7.5。
+# 对应源码位于 source\，驱动安装模块位于 drivers\amd64。
+# 开发环境可运行 eng\Sync-OpenVpn.ps1 重新获取并校验这些组件。

@@ -1,0 +1,112 @@
+{
+  "schema": 1,
+  "product": "ShumeiVPN",
+  "architecture": "amd64",
+  "openvpn": {
+    "version": "2.7.5",
+    "commit": "b25bb2a8bda814edab39b4246d4e296330a7a29e",
+    "windows_build": "I001"
+  },
+  "artifacts": [
+    {
+      "id": "openvpn-msi",
+      "file": "OpenVPN-2.7.5-I001-amd64.msi",
+      "url": "https://swupdate.openvpn.net/community/releases/OpenVPN-2.7.5-I001-amd64.msi",
+      "sha256": "20A9B2831CC3BE26C250CAF60891C230F3BF3E1E7BD6E17B4E182F166026377A",
+      "kind": "msi"
+    },
+    {
+      "id": "openvpn-source",
+      "file": "openvpn-2.7.5.tar.gz",
+      "url": "https://swupdate.openvpn.net/community/releases/openvpn-2.7.5.tar.gz",
+      "sha256": "C6864B3C7D4E059C7D6CE22D1B5FA646C8B379A06AF872EEB9792B6083A44AC4",
+      "kind": "source"
+    },
+    {
+      "id": "openvpn-build-source",
+      "file": "openvpn-build-I001.tar.gz",
+      "url": "https://github.com/OpenVPN/openvpn-build/archive/615e4530a369fe0d4f68eb3543fb85585895837a.tar.gz",
+      "repository": "https://github.com/OpenVPN/openvpn-build.git",
+      "commit": "615e4530a369fe0d4f68eb3543fb85585895837a",
+      "sha256": "64627B388DB43C7A865E41C052651FC48FBD9AA4FA76C6B7B192E885A5D161B6",
+      "kind": "source"
+    },
+    {
+      "id": "ovpn-dco-source",
+      "file": "ovpn-dco-2.8.3.tar.gz",
+      "url": "https://github.com/OpenVPN/ovpn-dco-win/archive/435b881caab4e4303a23eb00b373eee3caf37903.tar.gz",
+      "sha256": "79B3F59EDBF3EEA1087FA44E670A458AECC3A5887D580C12CB70F3E160CCDFDB",
+      "kind": "source"
+    },
+    {
+      "id": "tap-windows6-source",
+      "file": "tap-windows6-9.27.0.tar.gz",
+      "url": "https://github.com/OpenVPN/tap-windows6/archive/0cad8664c2a51832df61f2e1853b6da317d1c129.tar.gz",
+      "sha256": "E3E301E0BB8401EEA9B94AAAA7BFEE7C443FD462E117AB50CC107EB270189D5B",
+      "kind": "source"
+    },
+    {
+      "id": "openssl-source",
+      "file": "openssl-3.6.3.tar.gz",
+      "url": "https://www.openssl.org/source/openssl-3.6.3.tar.gz",
+      "sha256": "243A86649CF6F23EEB6A2FF2456E09E5D77DD9018A54D3D96B0C6BDD6BA6C7F1",
+      "kind": "dependency-source"
+    },
+    {
+      "id": "lzo-source",
+      "file": "lzo-2.10.tar.gz",
+      "url": "https://www.oberhumer.com/opensource/lzo/download/lzo-2.10.tar.gz",
+      "sha256": "C0F892943208266F9B6543B3AE308FAB6284C5C90E627931446FB49B4221A072",
+      "kind": "dependency-source"
+    },
+    {
+      "id": "lz4-source",
+      "file": "lz4-1.10.0.tar.gz",
+      "url": "https://codeload.github.com/lz4/lz4/tar.gz/refs/tags/v1.10.0",
+      "sha256": "537512904744B35E232912055CCF8EC66D768639FF3ABE5788D90D792EC5F48B",
+      "kind": "dependency-source"
+    },
+    {
+      "id": "pkcs11-helper-source",
+      "file": "pkcs11-helper-1.31.0.tar.gz",
+      "url": "https://codeload.github.com/OpenSC/pkcs11-helper/tar.gz/refs/tags/pkcs11-helper-1.31.0",
+      "sha256": "585E0347892BDF45220B080C9EAE9216B461F96369C19BE1E4BB6D80A078DC6B",
+      "kind": "dependency-source"
+    },
+    {
+      "id": "pkcs11-helper-release-source",
+      "file": "pkcs11-helper-1.31.0.tar.bz2",
+      "url": "https://github.com/OpenSC/pkcs11-helper/releases/download/pkcs11-helper-1.31.0/pkcs11-helper-1.31.0.tar.bz2",
+      "sha256": "46F0067BCCD7BE2C28F88B8BCA775172B9E52FB6FC1280B44CA8BB831433FEF9",
+      "kind": "dependency-source-archive"
+    },
+    {
+      "id": "ovpn-dco-driver",
+      "file": "ovpn-dco-amd64-2.8.3.msm",
+      "url": "https://github.com/OpenVPN/ovpn-dco-win/releases/download/2.8.3/ovpn-dco-amd64.msm",
+      "sha256": "1EE22B91134193CAFB9D7B7DE23101F0231231E2035691CB08C41DE05654B0BF",
+      "kind": "driver"
+    },
+    {
+      "id": "tap-windows6-driver",
+      "file": "tap-windows-9.27.0-I0-amd64.msm",
+      "url": "https://github.com/OpenVPN/tap-windows6/releases/download/9.27.0/tap-windows-9.27.0-I0-amd64.msm",
+      "sha256": "0F52D8E2B22A0B827B0D5F1E23077DC53F2B41B67839737C39503DC20C435063",
+      "kind": "driver"
+    }
+  ],
+  "runtime_files": [
+    { "path": "bin\\openvpn.exe", "sha256": "49FF9582D272BC72F39DAB8D34E092508D6900557C6D5309C118B26B7033394F" },
+    { "path": "bin\\openssl.exe", "sha256": "C3E011B0E685519355B11B9650C7FE541CC41D5CB2E53C1305E440915280AFD0" },
+    { "path": "bin\\libcrypto-3-x64.dll", "sha256": "B79DB220A4C4F02600935F993A68E34C5622EEA9BC9137A15C4C23BE9D3F1DD0" },
+    { "path": "bin\\libssl-3-x64.dll", "sha256": "FD2926E5624F2EBF8DA8D3CB4AC00EC8B3C833AC802412F5A37FD9A93F0436D4" },
+    { "path": "bin\\libpkcs11-helper-1.dll", "sha256": "34026667C0F68611B5DD1207D6802AC3C7B1D22E5246E8D856A940DF9AC4F841" },
+    { "path": "bin\\vcruntime140.dll", "sha256": "C51C64DFB7C445ECF0001F69C27E13299DDCFBA0780EFA72B866A7487B7491C7" },
+    { "path": "bin\\tapctl.exe", "sha256": "ADEE02CE2A8F19D0F0EFC55048B2E0670B4DEF8B49CA2B930EE30DA314961713" },
+    { "path": "ssl\\modules\\legacy.dll", "sha256": "5951E2E4F33027AF257C190448DD94CC955AA8B2D4EDB801E94B5D8C51B0A55F" },
+    { "path": "license.txt", "sha256": "D112A2841FDDC4BB6F8E4D93B50C9920E04735C240DB2BB1416E62D2B9B4D82D" },
+    { "path": "doc\\INSTALL-win32.txt", "sha256": "9D613C647E65BF8A66524331B4D94F8F85E79AFEEB65CA788555A01290C3C1C4" },
+    { "path": "doc\\openvpn.8.html", "sha256": "4B1F6F617A35F3ACE3B15FC67AEC02EF6D676200CDA4E17FC4AB250A2F32F2C8" },
+    { "path": "include\\tap-windows.h", "sha256": "FEB886F22C393DFEEE51B214C20C732429250CA60FB64E029ABAD41D2209D038" }
+  ]
+}

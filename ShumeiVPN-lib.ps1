@@ -18,9 +18,10 @@ function Save-ShumeiConfig {
 }
 
 function Expand-ConfigTokens {
-    param([string]$Value, [string]$Username)
+    param([string]$Value, [string]$Username, [string]$AppRoot)
     if (-not $Value) { return $Value }
-    $s = $Value.Replace('{username}', $Username).Replace('{userprofile}', $env:USERPROFILE)
+    if (-not $AppRoot) { $AppRoot = Split-Path -Parent $PSCommandPath }
+    $s = $Value.Replace('{username}', $Username).Replace('{userprofile}', $env:USERPROFILE).Replace('{programdata}', $env:ProgramData).Replace('{approot}', $AppRoot)
     $s = $s.Replace('__USERNAME__', $Username).Replace('__USERPROFILE__', $env:USERPROFILE)
     return $s
 }

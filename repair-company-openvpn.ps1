@@ -1,3 +1,5 @@
+﻿param([string]$SourceDir)
+
 $ErrorActionPreference = 'Stop'
 
 $script:AppRoot = Split-Path -Parent $PSCommandPath
@@ -11,31 +13,27 @@ if (-not $config) {
 }
 
 $username = $config.username
-$configAutoDir = $config.openvpn.config_auto_dir
+$configAutoDir = Expand-ConfigTokens $config.openvpn.config_auto_dir $username $script:AppRoot
 $templatePath = Join-Path $script:AppRoot $config.openvpn.template_ovpn
-$serviceName = $config.openvpn.service_name
-$interactiveServiceName = $config.openvpn.interactive_service_name
+$privateEngine = Join-Path $script:AppRoot 'runtime\openvpn\2.7.5\bin\openvpn.exe'
 
 if ($username -eq 'your-username') {
     Write-Host "Config not personalized. Please run Import-ShumeiConfig.ps1 first."
     exit 1
 }
 
-$sourceConfigDir = 'C:\Users\EDY\AppData\Roaming\Tencent\WeMail\cache\attach\1447651232\b8717d9c4fa230c8\36b641162ab13c8f\packages\config\backup'
-$userConfigDir = "$env:USERPROFILE\OpenVPN\config"
-$backupRoot = "$env:USERPROFILE\OpenVPN\repair-backups"
+$backupRoot = Join-Path $env:ProgramData 'ShumeiVPN\backups'
 $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
 
 Write-Host "ShumeiVPN Repair Tool"
 Write-Host "Username: $username"
 Write-Host "Config Auto Dir: $configAutoDir"
-Write-Host "Source Dir: $sourceConfigDir"
+Write-Host "Engine: $privateEngine"
 Write-Host ""
 
-$sourceDirToUse = $sourceConfigDir
-if (-not (Test-Path $sourceConfigDir)) {
-    Write-Host "Default source directory not found: $sourceConfigDir"
-    Write-Host "Trying config/ directory in app root..."
+$sourceDirToUse = $SourceDir
+if (-not $sourceDirToUse -or -not (Test-Path -LiteralPath $sourceDirToUse)) {
+    Write-Host "No valid -SourceDir supplied. Trying config/ directory in app root..."
     $appConfigDir = Join-Path $script:AppRoot "config\$username"
     if (Test-Path $appConfigDir) {
         $sourceDirToUse = $appConfigDir
@@ -51,12 +49,17 @@ if (-not (Test-Path $sourceConfigDir)) {
     }
 }
 
-New-Item -ItemType Directory -Force -Path $userConfigDir, $configAutoDir, $backupRoot | Out-Null
+if (-not (Test-Path -LiteralPath $privateEngine)) {
+    Write-Host "Private OpenVPN engine is missing: $privateEngine"
+    exit 1
+}
+
+New-Item -ItemType Directory -Force -Path $configAutoDir, $backupRoot | Out-Null
 
 $backupDir = Join-Path $backupRoot $stamp
 New-Item -ItemType Directory -Force -Path $backupDir | Out-Null
 
-foreach ($dir in @($userConfigDir, $configAutoDir)) {
+foreach ($dir in @($configAutoDir)) {
     if (Test-Path $dir) {
         Copy-Item -Path (Join-Path $dir '*') -Destination $backupDir -Recurse -Force -ErrorAction SilentlyContinue
     }
@@ -87,25 +90,7 @@ try {
     Write-Host "Files copied. You may need to manually create $username.ovpn and $username.auth"
 }
 
-Set-Service $serviceName -StartupType Automatic
-
-try {
-    Stop-Service $interactiveServiceName -Force -ErrorAction SilentlyContinue
-} catch {}
-
-try {
-    Get-Process openvpn-gui -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
-} catch {}
-
-Restart-Service $serviceName -Force
-
-Start-Sleep -Seconds 8
-
 Remove-AdminWlanOverrides $config.route_cleanup
-
-Get-Service $serviceName, $interactiveServiceName -ErrorAction SilentlyContinue |
-    Select-Object Name, Status, StartType |
-    Format-Table -AutoSize
 
 Get-NetIPAddress -AddressFamily IPv4 |
     Where-Object { $_.InterfaceAlias -match 'OpenVPN|TAP|WLAN|Wi-Fi|Ethernet' } |
@@ -113,3 +98,4 @@ Get-NetIPAddress -AddressFamily IPv4 |
     Format-Table -AutoSize
 
 Write-Host "Repair complete. Backups saved to $backupDir"
+Write-Host "Open 数美VPN and click 启动连接 to start the private OpenVPN engine."

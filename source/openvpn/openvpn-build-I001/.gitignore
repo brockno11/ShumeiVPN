@@ -1,0 +1,13 @@
+*.tmp
+image*
+output
+sources
+tools
+tmp
+*.exe
+*.gz
+*.pfx
+*.cer
+*.crt
+release/vars.infrastructure
+windows-msi/build-and-package-env.ps1

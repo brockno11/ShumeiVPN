@@ -1,6 +1,6 @@
 # ShumeiVPN 交接文档
 
-ShumeiVPN（数美VPN）是一个 Windows 桌面工具，用于管理公司内网 VPN 连接。将连接控制、状态查看、站点检测、入口检测、日志查看和配置修复集中到一个中文图形界面中。底层基于 OpenVPN 引擎，通过 PowerShell + Windows Forms 实现图形界面，外层使用 C# 启动器实现一键提权启动。
+ShumeiVPN（数美VPN）是一个独立的 Windows 桌面 VPN 客户端。安装界面、使用界面、启动器、配置与日志均使用数美品牌；VPN 协议能力基于 OpenVPN Community 2.7.5。发行目录内置经过校验的 OpenVPN runtime、DCO/TAP 驱动安装模块、许可证和完整对应源码，不要求用户预装官方 OpenVPN GUI 或服务。
 
 **🆕 多用户支持**：软件已通用化，任何同事都可以通过导入向导（`Import-ShumeiConfig.ps1`）自助配置 VPN。不再需要手动编辑脚本或复制证书路径。
 
@@ -19,7 +19,7 @@ ShumeiVPN（数美VPN）是一个 Windows 桌面工具，用于管理公司内�
 1. 用户双击 `ShumeiVPN.exe`。
 2. `ShumeiVpnLauncher.cs` 编译出的启动器查找同目录的 `ShumeiVPN.ps1`。
 3. 启动器用 `powershell.exe -STA -WindowStyle Hidden -NoProfile -ExecutionPolicy Bypass` 运行脚本，并通过 `Verb = runas` 触发管理员权限。
-4. `ShumeiVPN.ps1` 加载 Windows Forms 界面，管理 `OpenVPNService`，读取 OpenVPN 配置、路由、日志和检测清单。
+4. `ShumeiVPN.ps1` 加载数美 Windows Forms 界面，启动同目录私有 `openvpn.exe`，读取配置、路由、日志和检测清单。
 
 如果直接运行 `ShumeiVPN.ps1`，脚本也会先检查管理员权限；权限不足时会重新提权启动自身。
 
@@ -36,17 +36,22 @@ ShumeiVPN（数美VPN）是一个 Windows 桌面工具，用于管理公司内�
 - `repair-company-openvpn.ps1`：OpenVPN 配置修复脚本。已重构为使用共享库和配置文件，支持多用户。
 - `ShumeiVPN-selfcheck.ps1`：命令行自检脚本，用于快速检查服务、VPN IP、路由、站点和入口。已重构为使用共享库和配置文件。
 - `ShumeiVPN.ico`、`ShumeiVPN-mark.png`、`ShumeiVPN-logo.png`：界面图标和品牌图片。
+- `runtime\openvpn\2.7.5`：数美VPN 私有 OpenVPN 引擎及运行依赖。
+- `source`：OpenVPN、官方 Windows 构建、DCO 和 TAP 的完整对应源码及原始源码包。
+- `drivers\amd64`：DCO/TAP 官方驱动 Merge Module，供正式 MSI 安装器使用。
+- `licenses`：GPL-2.0、第三方许可证和源码来源/哈希元数据。
+- `eng\Sync-OpenVpn.ps1`：从官方来源重新获取、验签、校验和准备 runtime/源码。
 
-## OpenVPN 依赖
+## OpenVPN 内核
 
-当前工具默认使用 Windows OpenVPN 服务模式：
+- 私有引擎：`runtime\openvpn\2.7.5\bin\openvpn.exe`
+- 用户配置：`C:\ProgramData\ShumeiVPN\profiles\<username>.ovpn`
+- 运行日志：`C:\ProgramData\ShumeiVPN\logs`
+- 运行状态：`C:\ProgramData\ShumeiVPN\run`
+- 新安装不创建或控制官方 `OpenVPNService*`，也不写入 `C:\Program Files\OpenVPN`。
+- 为兼容现有机器，旧 `shumei-config.json` 仍可读取原 OpenVPN 配置路径；只要私有 runtime 存在，连接按钮优先使用数美私有引擎。
 
-- 核心服务：`OpenVPNService`
-- 交互服务：`OpenVPNServiceInteractive`
-- 主配置文件：`C:\Program Files\OpenVPN\config-auto\zhangshuo.ovpn`
-- 远端入口来自 `.ovpn` 中的 `remote` 行，例如 `openv.fengkongcloud.cn 65001`。
-
-主界面顶部的“启动连接”“重新连接”“断开”按钮本质上是在控制 `OpenVPNService`。启动和重新连接后，脚本会删除历史排障时产生的 `49.233.125.100` WLAN 临时路由覆盖，避免公司管理后台绕过 VPN。
+主界面明确显示“基于 OpenVPN Community 构建”。OpenVPN 引擎保留原文件名、版权和许可证，产品壳、安装流程和用户交互由数美VPN 实现。
 
 ## 公司网站检测
 
@@ -78,7 +83,7 @@ ShumeiVPN（数美VPN）是一个 Windows 桌面工具，用于管理公司内�
 
 ## VPN 入口检测
 
-VPN 入口检测读取 `zhangshuo.ovpn` 里的 `remote` 行，然后逐个测试 TCP 端口连接。
+VPN 入口检测读取当前档案 `.ovpn` 文件里的 `remote` 行，然后逐个测试 TCP 端口连接。
 
 界面会显示：
 
@@ -93,8 +98,9 @@ VPN 入口检测读取 `zhangshuo.ovpn` 里的 `remote` 行，然后逐个测试
 
 当前扫描范围：
 
+- `C:\ProgramData\ShumeiVPN\logs`（数美VPN 私有引擎，优先）
 - `C:\ProgramData\OpenVPN\Log`
-- `C:\Users\EDY\OpenVPN\log`
+- `{userprofile}\OpenVPN\log`（旧安装兼容）
 - `C:\Program Files\OpenVPN\log`
 - `C:\Program Files\OpenVPN\logs`
 - 脚本内置的候选日志路径
@@ -102,6 +108,22 @@ VPN 入口检测读取 `zhangshuo.ovpn` 里的 `remote` 行，然后逐个测试
 日志页顶部会显示日志来源、更新时间、文件大小，以及“最近有更新”或“当前日志未更新”。点击“刷新日志”会重新扫描最新日志并读取尾部内容。定时刷新状态时不会强制覆盖日志文本框，避免用户正在看日志时内容跳动。
 
 如果日志停留在 `Need hold release from management interface`，通常说明看到的是 OpenVPN GUI/交互模式的旧日志，不一定是当前服务模式正在写入的日志。此时应优先看日志页顶部的“日志来源”和更新时间。
+
+## 后台运行与设置
+
+- 最小化或关闭主窗口时可继续在系统托盘运行。
+- 托盘菜单支持显示窗口、连接、断开和退出。
+- “设置”页面可配置最小化到托盘、关闭到托盘、启动后进入后台、自动连接、登录 Windows 自动启动和系统通知。
+- 用户设置保存在 `%LOCALAPPDATA%\ShumeiVPN\settings.json`。
+
+## 多 VPN 配置档案
+
+- 同一个用户可以导入多套 `.ovpn`、证书、私钥和认证文件，并为每套配置命名。
+- 选择邮件附件总文件夹时，会自动把个人目录和 `backup` 目录识别为两个独立档案；根目录中的空名模板不会重复导入。
+- 每套配置存放在独立目录，切换或删除时不会覆盖其他配置。
+- 在“设置 → VPN配置档案”中切换、导入或删除配置。
+- 切换配置会先断开当前连接，避免多个 OpenVPN 实例争用虚拟网卡。
+- 档案索引保存在 `C:\ProgramData\ShumeiVPN\profiles.json`，旧版单配置会自动登记为默认档案。
 
 ## 界面布局
 
@@ -115,16 +137,16 @@ VPN 入口检测读取 `zhangshuo.ovpn` 里的 `remote` 行，然后逐个测试
 
 ## 配置修复脚本
 
-`repair-company-openvpn.ps1` 用于恢复本机 OpenVPN 配置。它会：
+`repair-company-openvpn.ps1` 用于恢复数美VPN 私有配置。它会：
 
-1. 创建用户配置目录和服务配置目录。
-2. 备份现有配置到 `C:\Users\EDY\OpenVPN\repair-backups`。
-3. 从 WeMail 附件缓存目录复制 `ca.crt`、`ta.key`、`zhangshuo.crt`、`zhangshuo.key`。
-4. 生成 `zhangshuo.ovpn`。
-5. 设置 `OpenVPNService` 为自动启动。
-6. 停止交互服务和 OpenVPN GUI，重启 OpenVPN 服务。
+1. 接受可选 `-SourceDir` 证书来源目录。
+2. 备份现有配置到 `C:\ProgramData\ShumeiVPN\backups`。
+3. 复制 `ca.crt`、`ta.key`、用户证书和私钥。
+4. 在 `C:\ProgramData\ShumeiVPN\profiles` 重新生成用户 `.ovpn`。
+5. 验证数美VPN 私有 OpenVPN 2.7.5 引擎存在。
+6. 不停止或修改官方 OpenVPN GUI/Service。
 
-这个脚本包含个人化路径和证书文件名，交接给其他人前需要改成可配置项。
+修复完成后由用户在数美VPN 主界面点击“启动连接”。
 
 ## 常见问题
 
@@ -160,7 +182,7 @@ VPN 入口检测读取 `zhangshuo.ovpn` 里的 `remote` 行，然后逐个测试
 
 - ✅ **语法错误修复**：`ShumeiVPN.ps1` 第 281 行 `Sort-Object` 参数列表语法错误已修复，AST 解析通过。
 - ✅ **多用户通用化**：创建了 `shumei-config.json` 配置系统、`ShumeiVPN-lib.ps1` 共享函数库、`Import-ShumeiConfig.ps1` 导入向导。
-- ✅ **去除硬编码**：所有脚本不再包含 `zhangshuo`、`EDY` 等个人化路径，改为从配置文件动态读取。
+- ✅ **去除硬编码**：所有脚本不包含个人用户名或个人化路径，统一从配置档案动态读取。
 - ✅ **路由清理配置化**：`49.233.125.100` 路由覆盖改为从 `route_cleanup` 配置项读取，可留空。
 - ✅ **模板标准化**：`config\.ovpn` 使用显式占位符，包含完整的 `comp-lzo no`、`data-ciphers` 等现代配置。
 - ✅ **修复脚本重构**：`repair-company-openvpn.ps1` 使用共享库，不再硬编码路径（WeMail 缓存路径作为备选源保留）。

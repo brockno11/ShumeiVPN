@@ -1,4 +1,4 @@
-$ErrorActionPreference = 'Continue'
+﻿$ErrorActionPreference = 'Continue'
 
 $script:AppRoot = Split-Path -Parent $PSCommandPath
 
@@ -11,14 +11,22 @@ if (-not $config) {
 }
 
 $username = $config.username
-$configDir = $config.openvpn.config_auto_dir
+$configDir = Expand-ConfigTokens $config.openvpn.config_auto_dir $username $script:AppRoot
 $ovpnPath = Join-Path $configDir "$username.ovpn"
-$serviceName = $config.openvpn.service_name
+$enginePath = Join-Path $script:AppRoot 'runtime\openvpn\2.7.5\bin\openvpn.exe'
+$pidPath = Join-Path $env:ProgramData 'ShumeiVPN\run\openvpn.pid'
 $sitesPath = Join-Path $script:AppRoot $config.company.sites_file
 
 $vpnIp = Get-VpnIPv4
 $routes = @(Get-VpnRoutes)
-$svc = Get-Service $serviceName -ErrorAction SilentlyContinue
+$engineProcess = $null
+if (Test-Path -LiteralPath $pidPath) {
+    try {
+        $enginePid = [int](Get-Content -LiteralPath $pidPath | Select-Object -First 1)
+        $engineProcess = Get-Process -Id $enginePid -ErrorAction Stop
+        if ($engineProcess.ProcessName -ne 'openvpn') { $engineProcess = $null }
+    } catch { $engineProcess = $null }
+}
 
 $sitesRaw = Get-Content -Raw -Encoding UTF8 $sitesPath -ErrorAction SilentlyContinue | ConvertFrom-Json
 
@@ -62,7 +70,8 @@ Write-Host "ShumeiVPN Self Check"
 Write-Host "App: $script:AppRoot"
 Write-Host "Config: $ovpnPath"
 Write-Host "Username: $username"
-Write-Host "Service: $(if ($svc) { "$($svc.Status) / $($svc.StartType)" } else { 'NOT INSTALLED' })"
+Write-Host "Engine: $(if (Test-Path -LiteralPath $enginePath) { 'OpenVPN Community 2.7.5 bundled' } else { 'MISSING' })"
+Write-Host "Session: $(if ($engineProcess) { "RUNNING / PID $($engineProcess.Id)" } else { 'STOPPED' })"
 Write-Host "VPN IP: $(if ($vpnIp) { $vpnIp.IPAddress } else { 'NOT ASSIGNED' })"
 Write-Host "VPN Routes: $($routes.Count)"
 Write-Host "Sites: $($sites.Count)"

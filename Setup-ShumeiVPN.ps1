@@ -66,14 +66,20 @@ function New-PrimaryButton($text, $w, $handler) {
 function Test-FolderIntegrity {
     $required = @(
         'ShumeiVPN.exe',
+        'ShumeiVPN.Service.exe',
         'ShumeiVPN.ps1',
         'ShumeiVPN-lib.ps1',
         'Setup.bat',
         'Setup-ShumeiVPN.ps1',
+        'Uninstall-ShumeiVPN.ps1',
         'Import-ShumeiConfig.ps1',
         'company-vpn-sites.json',
         'shumei-config.example.json',
-        'config\.ovpn'
+        'config\.ovpn',
+        'runtime\openvpn\2.7.5\bin\openvpn.exe',
+        'source\openvpn\openvpn-2.7.5\src\openvpn\openvpn.c',
+        'src\ShumeiVPN.Service\EngineManager.cs',
+        'licenses\OpenVPN-2.7.5-license.txt'
     )
     $missing = @()
     foreach ($f in $required) {
@@ -83,10 +89,12 @@ function Test-FolderIntegrity {
 }
 
 function Test-OpenVpnInstalled {
-    $svc = Get-Service OpenVPNService -ErrorAction SilentlyContinue
-    $exe = Test-Path 'C:\Program Files\OpenVPN\bin\openvpn.exe'
-    $dir = Test-Path 'C:\Program Files\OpenVPN\config-auto'
-    return ($svc -ne $null -or $exe)
+    $exe = Join-Path $script:AppRoot 'runtime\openvpn\2.7.5\bin\openvpn.exe'
+    if (-not (Test-Path -LiteralPath $exe)) { return $false }
+    try {
+        $version = & $exe --version 2>&1 | Select-Object -First 1
+        return $version -match '^OpenVPN 2\.7\.5\b'
+    } catch { return $false }
 }
 
 function Test-ConfigReady {
@@ -106,30 +114,13 @@ function Set-StepStatus($stepLabel, $status, $ok = $true) {
 }
 
 function Install-OpenVpn {
-    $bundled = Join-Path $script:AppRoot 'tools\openvpn-install.exe'
-    if (Test-Path $bundled) {
-        $status.Text = '正在安装 数美VPN (静默模式)...'
-        $status.Refresh()
-        Start-Process $bundled -ArgumentList '/S' -Wait -NoNewWindow
-        Start-Sleep -Seconds 5
-        if (Test-OpenVpnInstalled) {
-            $script:OpenVpnInstalled = $true
-            return $true
-        }
-    }
-
     $msgLines = @()
-    $msgLines += '数美VPN 未安装。'
+    $msgLines += '数美VPN 私有 OpenVPN 引擎缺失或版本不正确。'
     $msgLines += ''
-    $msgLines += '请手动下载并安装 数美VPN：'
-    $msgLines += '  1. 打开浏览器访问 https://openvpn.net/community-downloads/'
-    $msgLines += '  2. 下载 Windows 版本安装程序'
-    $msgLines += '  3. 运行安装程序，使用默认选项'
-    $msgLines += '  4. 安装完成后，回到此窗口点击"启动 ShumeiVPN"'
+    $msgLines += '请重新获取完整的数美VPN 安装包。'
+    $msgLines += '开发环境可运行 eng\Sync-OpenVpn.ps1 重新准备经过校验的 runtime 和源码。'
     $msgLines += ''
-    $msgLines += "或者，将公司邮件中的 数美VPN 安装程序复制到："
-    $msgLines += "  $script:AppRoot\tools\openvpn-install.exe"
-    $msgLines += '然后再次运行本程序 (Setup.bat)。'
+    $msgLines += '不需要、也不应该单独安装官方 OpenVPN GUI。'
     $downloadMsg = $msgLines -join [Environment]::NewLine
 
     [Windows.Forms.MessageBox]::Show($downloadMsg, '需要 数美VPN', 'OK', 'Information')
@@ -137,8 +128,8 @@ function Install-OpenVpn {
 }
 
 $form = New-Object Windows.Forms.Form
-$form.Text = 'ShumeiVPN Setup'
-$form.Size = New-Object Drawing.Size(640, 560)
+$form.Text = '数美VPN 安装向导'
+$form.ClientSize = New-Object Drawing.Size(640, 590)
 $form.StartPosition = 'CenterScreen'
 $form.Font = New-Font 9 $false
 $form.BackColor = $Colors.Bg
@@ -155,8 +146,8 @@ if (Test-Path $logoPath) {
     $form.Controls.Add($logo)
 }
 
-$form.Controls.Add((New-Label 'ShumeiVPN 一键安装' 96 28 400 30 18 $true $Colors.Ink))
-$form.Controls.Add((New-Label '自动检测、安装 数美VPN 并导入你的配置文件' 96 60 500 22 9 $false $Colors.Muted))
+$form.Controls.Add((New-Label '数美VPN 一键安装' 96 28 400 30 18 $true $Colors.Ink))
+$form.Controls.Add((New-Label '数美界面与安装流程，内置 OpenVPN Community 引擎及对应源码' 96 60 500 22 9 $false $Colors.Muted))
 
 $cardPanel = New-Object Windows.Forms.Panel
 $cardPanel.Location = New-Object Drawing.Point(30, 110)
@@ -215,7 +206,7 @@ $installOvnBtn = New-PrimaryButton '安装 数美VPN' 140 {
 $installOvnBtn.Visible = $false
 [void]$btnPanel.Controls.Add($installOvnBtn)
 
-$launchBtn = New-PrimaryButton '启动 ShumeiVPN' 150 {
+$launchBtn = New-PrimaryButton '启动 数美VPN' 150 {
     $mainExe = Join-Path $script:AppRoot 'ShumeiVPN.exe'
     if (Test-Path $mainExe) {
         Start-Process $mainExe
@@ -265,31 +256,16 @@ $form.Add_Shown({
         Set-StepStatus $step1Label '✓  数美VPN 已安装' $true
         Add-Detail "  数美VPN: 已安装"
     } else {
-        Set-StepStatus $step1Label '✗  数美VPN 未安装' $false
-        Add-Detail "  数美VPN: 未检测到"
+        Set-StepStatus $step1Label '✗  数美VPN 私有引擎缺失' $false
+        Add-Detail "  数美VPN 私有引擎: 未检测到或版本错误"
         $installOvnBtn.Visible = $true
-        $status.Text = '请先安装 数美VPN。可以点击下方按钮自动安装，或手动安装后重新检测。'
-
-        $bundled = Join-Path $script:AppRoot 'tools\openvpn-install.exe'
-        if (Test-Path $bundled) {
-            $status.Text += " (检测到安装包: $bundled)"
-        }
+        $installOvnBtn.Text = '查看修复说明'
+        $status.Text = '当前安装包不完整，请重新获取完整数美VPN 包。'
         return
     }
 
-    $svc = Get-Service OpenVPNService -ErrorAction SilentlyContinue
-    if ($svc) {
-        if ($svc.StartType -ne 'Automatic') {
-            Set-Service OpenVPNService -StartupType Automatic
-            Add-Detail "  数美VPN 服务：已设为自动启动"
-        }
-        if ($svc.Status -ne 'Running') {
-            Start-Service OpenVPNService -ErrorAction SilentlyContinue
-            Add-Detail "  数美VPN 服务：正在启动..."
-        }
-    }
-    Set-StepStatus $step3Label '✓  服务已配置' $true
-    Add-Detail "  数美VPN 服务：已就绪"
+    Set-StepStatus $step3Label '✓  私有 OpenVPN 引擎已配置' $true
+    Add-Detail "  数美VPN 私有引擎：OpenVPN Community 2.7.5"
 
     $cfgOk = Test-ConfigReady
     if ($cfgOk) {

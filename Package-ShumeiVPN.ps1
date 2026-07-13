@@ -15,18 +15,33 @@ Write-Host "[1/5] Pre-flight checks..." -ForegroundColor Cyan
 
 $required = @(
     'ShumeiVPN.exe',
+    'ShumeiVPN.Service.exe',
     'ShumeiVPN.ps1',
     'ShumeiVPN-lib.ps1',
     'ShumeiVPN-selfcheck.ps1',
+    'Uninstall-ShumeiVPN.ps1',
     'ShumeiVPN.ico',
     'ShumeiVPN-mark.png',
     'company-vpn-sites.json',
     'shumei-config.example.json',
     'Setup.bat',
     'Setup-ShumeiVPN.ps1',
+    'Package-ShumeiVPN.ps1',
     'Import-ShumeiConfig.ps1',
     'repair-company-openvpn.ps1',
-    'config\.ovpn'
+    'config\.ovpn',
+    'runtime\openvpn\2.7.5\bin\openvpn.exe',
+    'source\openvpn\openvpn-2.7.5\src\openvpn\openvpn.c',
+    'source\openvpn\openvpn-build-I001\windows-msi\version.m4',
+    'source\dependencies\openssl-3.6.3\VERSION.dat',
+    'source\dependencies\lzo-2.10\README',
+    'source\dependencies\lz4-1.10.0\README.md',
+    'source\dependencies\pkcs11-helper-1.31.0\README',
+    'drivers\amd64\ovpn-dco-amd64-2.8.3.msm',
+    'drivers\amd64\tap-windows-9.27.0-I0-amd64.msm',
+    'licenses\OpenVPN-2.7.5-license.txt',
+    'eng\openvpn-dependencies.json'
+    'src\ShumeiVPN.Service\EngineManager.cs'
 )
 
 $missing = @()
@@ -51,13 +66,16 @@ Write-Host "[2/5] Collecting distribution files..." -ForegroundColor Cyan
 $distFiles = @(
     # Core runtime
     'ShumeiVPN.exe',
+    'ShumeiVPN.Service.exe',
     'ShumeiVPN.ps1',
     'ShumeiVPN-lib.ps1',
     'ShumeiVPN-selfcheck.ps1',
+    'Uninstall-ShumeiVPN.ps1',
 
     # Setup & import
     'Setup.bat',
     'Setup-ShumeiVPN.ps1',
+    'Package-ShumeiVPN.ps1',
     'Import-ShumeiConfig.ps1',
     'repair-company-openvpn.ps1',
 
@@ -74,15 +92,21 @@ $distFiles = @(
 
     # Documentation
     'README.md',
+    'ShumeiVpnLauncher.cs',
 
     # Tools info
     'tools\README.txt'
 )
 
-# Optional: OpenVPN installer
-$optional = @{
-    'tools\openvpn-install.exe' = '数美VPN 安装包'
-}
+$bundleDirectories = @(
+    'runtime',
+    'source',
+    'drivers',
+    'licenses',
+    'eng',
+    'docs',
+    'src'
+)
 
 # ========== CREATE OUTPUT ==========
 Write-Host "[3/5] Creating package directory..." -ForegroundColor Cyan
@@ -100,18 +124,13 @@ foreach ($pattern in $distFiles) {
     $count++
 }
 
-foreach ($kv in $optional.GetEnumerator()) {
-    $src = Join-Path $script:AppRoot $kv.Key
-    if (Test-Path $src) {
-        $dst = Join-Path $outputDir $kv.Key
-        $dstDir = Split-Path -Parent $dst
-        if (-not (Test-Path $dstDir)) { New-Item -ItemType Directory -Force -Path $dstDir | Out-Null }
-        Copy-Item $src $dst -Force
-        Write-Host "  + $($kv.Key) [$($kv.Value)]" -ForegroundColor Green
-        $count++
-    } else {
-        Write-Host "  - $($kv.Key) (not bundled, user will need to install manually)" -ForegroundColor DarkGray
-    }
+foreach ($directory in $bundleDirectories) {
+    $src = Join-Path $script:AppRoot $directory
+    $dst = Join-Path $outputDir $directory
+    Copy-Item -LiteralPath $src -Destination $dst -Recurse -Force
+    $dirCount = (Get-ChildItem -LiteralPath $src -File -Recurse -Force).Count
+    Write-Host "  + $directory\ ($dirCount files)" -ForegroundColor Green
+    $count += $dirCount
 }
 
 # Create first-run instructions
@@ -123,8 +142,8 @@ $readmeLines += ''
 $readmeLines += '[Setup Steps]'
 $readmeLines += ''
 $readmeLines += '1. Double-click Setup.bat'
-$readmeLines += '   - Auto-detects and installs ShumeiVPN'
-$readmeLines += '   - Skips if OpenVPN is already installed'
+$readmeLines += '   - Uses the OpenVPN engine bundled inside ShumeiVPN'
+$readmeLines += '   - Does not require the official OpenVPN GUI or service'
 $readmeLines += ''
 $readmeLines += '2. On first launch, import your config:'
 $readmeLines += '   - The import panel appears automatically'
@@ -140,7 +159,8 @@ $readmeLines += ''
 $readmeLines += '[Notes]'
 $readmeLines += ''
 $readmeLines += '- Administrator privileges required'
-$readmeLines += '- If tools\ folder contains installer, Setup auto-installs'
+$readmeLines += '- ShumeiVPN is built on OpenVPN Community'
+$readmeLines += '- Corresponding OpenVPN source is included under source\'
 $readmeLines += '- Config files come from company email attachment'
 $readmeLines += '- For help, see README.md or contact IT support'
 $readmeLines += ''
@@ -160,6 +180,7 @@ Write-Host "[4/5] Verifying package integrity..." -ForegroundColor Cyan
 
 $checkFiles = @(
     'ShumeiVPN.exe',
+    'ShumeiVPN.Service.exe',
     'ShumeiVPN.ps1',
     'Setup.bat',
     'Setup-ShumeiVPN.ps1',
@@ -178,7 +199,10 @@ foreach ($f in $checkFiles) {
 }
 
 # Ensure no personal certs leaked
-$leaked = Get-ChildItem $outputDir -Recurse -Include '*.crt','*.key','*.auth' -ErrorAction SilentlyContinue
+$sensitiveExtensions = @('.crt', '.key', '.auth')
+$leaked = Get-ChildItem -LiteralPath $outputDir -Recurse -File -ErrorAction SilentlyContinue |
+    Where-Object { $sensitiveExtensions -contains $_.Extension.ToLowerInvariant() } |
+    Where-Object { $_.FullName -notlike ((Join-Path $outputDir 'source') + '\*') }
 if ($leaked) {
     Write-Host "  WARNING: Sensitive files found in package!" -ForegroundColor Red
     foreach ($l in $leaked) { Write-Host "    $($l.FullName)" -ForegroundColor Red }

@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-ShumeiVPN（数美VPN）是一个 Windows 桌面工具，用 PowerShell + Windows Forms 实现公司内网 VPN 连接管理。支持多用户，通过内置导入面板自动配置。底层使用 OpenVPN 作为 VPN 引擎。
+ShumeiVPN（数美VPN）是一个独立 Windows 桌面客户端。PowerShell + Windows Forms 提供数美品牌 GUI，底层使用随包发行的 OpenVPN Community 2.7.5 私有引擎。目标机器不需要预装官方 OpenVPN GUI/Service。
 
 ## 项目架构
 
@@ -16,6 +16,10 @@ Import-ShumeiConfig.ps1  ← 新员工导入向导 (GUI, 4 步引导)
 repair-company-openvpn.ps1 ← 配置修复脚本 (使用共享库)
 ShumeiVPN-selfcheck.ps1    ← 命令行自检 (使用共享库)
 ShumeiVpnLauncher.cs       ← C# 启动器源码
+runtime\openvpn\2.7.5      ← 固定版本的私有 OpenVPN runtime
+source\                    ← OpenVPN/构建系统/DCO/TAP 完整对应源码
+drivers\amd64             ← 官方签名驱动 Merge Module
+eng\Sync-OpenVpn.ps1       ← 官方工件下载、验签、哈希和展开
 ```
 
 ## 新员工上手流程
@@ -31,7 +35,7 @@ ShumeiVpnLauncher.cs       ← C# 启动器源码
 - **PowerShell 5.1** (Windows 内置，不支持 7.x 语法)
 - **Windows Forms** (.NET Framework)
 - **C#** (仅启动器)
-- **OpenVPN** (服务模式)
+- **OpenVPN Community 2.7.5** (数美私有进程模式；后续迁移到 `ShumeiVPN.Service`)
 
 ## 关键限制
 
@@ -41,9 +45,11 @@ ShumeiVpnLauncher.cs       ← C# 启动器源码
    - `-STA` 模式必须用于 Windows Forms
    - 脚本文件必须使用 **UTF-8 with BOM** 编码
 
-2. **OpenVPN 依赖**:
-   - 服务名: `OpenVPNService` / `OpenVPNServiceInteractive`
-   - 配置路径: `C:\Program Files\OpenVPN\config-auto\<username>.ovpn`
+2. **OpenVPN 内核**:
+   - 引擎路径: `{approot}\runtime\openvpn\2.7.5\bin\openvpn.exe`
+   - 配置路径: `{programdata}\ShumeiVPN\profiles\<username>.ovpn`
+   - 日志路径: `{programdata}\ShumeiVPN\logs`
+   - 不得要求或修改官方 `OpenVPNService*`
    - VPN 网段: `10.8.x.x`
    - 认证文件: `<username>.auth` (用户名\n密码)
 
@@ -72,21 +78,22 @@ ShumeiVpnLauncher.cs       ← C# 启动器源码
 ```json
 {
   "version": "1.0",
-  "username": "zhangshuo",
+  "username": "your-username",
   "openvpn": {
-    "install_path": "C:\\Program Files\\OpenVPN",
-    "config_auto_dir": "C:\\Program Files\\OpenVPN\\config-auto",
+    "install_path": "{approot}\\runtime\\openvpn\\2.7.5",
+    "engine_path": "{approot}\\runtime\\openvpn\\2.7.5\\bin\\openvpn.exe",
+    "config_auto_dir": "{programdata}\\ShumeiVPN\\profiles",
     "template_ovpn": "config\\.ovpn",
-    "service_name": "OpenVPNService",
+    "service_name": "ShumeiVPN.Service",
     "remotes": [{"host": "...", "port": 65001}, ...],
-    "log_dirs": ["C:\\ProgramData\\OpenVPN\\Log", "{userprofile}\\OpenVPN\\log", ...]
+    "log_dirs": ["{programdata}\\ShumeiVPN\\logs"]
   },
   "company": {"sites_file": "company-vpn-sites.json"},
   "route_cleanup": [{"destination": "49.233.125.100", "mask": "255.255.255.255"}]
 }
 ```
 
-**占位符**: `{username}` → 用户名, `{userprofile}` → `$env:USERPROFILE`
+**占位符**: `{username}` → 用户名, `{userprofile}` → `$env:USERPROFILE`, `{programdata}` → `$env:ProgramData`, `{approot}` → 数美VPN 安装目录
 
 ## 文件安全
 

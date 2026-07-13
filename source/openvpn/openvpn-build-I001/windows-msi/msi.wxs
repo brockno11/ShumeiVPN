@@ -1,0 +1,1507 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  openvpn-build — OpenVPN packaging
+
+  Copyright (C) 2018-2020 Simon Rozman <simon@rozman.si>
+  Copyright (C) 2020-2020 Lev Stipakov <lev@openvpn.net>
+
+  This program is free software; you can redistribute it and/or modify
+  it under the terms of the GNU General Public License version 2
+  as published by the Free Software Foundation.
+
+  This program is distributed in the hope that it will be useful,
+  but WITHOUT ANY WARRANTY; without even the implied warranty of
+  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+  GNU General Public License for more details.
+
+  You should have received a copy of the GNU General Public License along
+  with this program; if not, write to the Free Software Foundation, Inc.,
+  51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
+-->
+<Wix
+    xmlns="http://schemas.microsoft.com/wix/2006/wi"
+    xmlns:netfx="http://schemas.microsoft.com/wix/NetFxExtension"
+    xmlns:util="http://schemas.microsoft.com/wix/UtilExtension">
+    <Product
+        Id="$(var.PRODUCT_CODE)"
+        UpgradeCode="$(var.UPGRADE_CODE)"
+        Version="$(var.PRODUCT_VERSION)"
+        Language="1033"
+        Name="$(var.PRODUCT_NAME) $(var.PACKAGE_VERSION) $(var.PRODUCT_PLATFORM)"
+        Manufacturer="$(var.PRODUCT_PUBLISHER)">
+
+        <Package
+            InstallScope="perMachine"
+            InstallerVersion="500"
+            Compressed="yes"
+            SummaryCodepage="1252"
+            ReadOnly="yes"/>
+
+        <Media
+            Id="1"
+            Cabinet="openvpn.cab"
+            EmbedCab="yes"/>
+
+        <Icon
+            Id="openvpn.ico"
+            SourceFile="artwork\openvpn.ico"/>
+        <Icon
+            Id="tapctl_create.ico"
+            SourceFile="artwork\tapctl_create.ico"/>
+        <Binary
+            Id="libopenvpnmsica.dll"
+            SourceFile="!(bindpath.openvpnmsica)openvpnmsica.dll"/>
+
+        <Property Id="ARPPRODUCTICON" Value="openvpn.ico"/>
+        <Property Id="ARPURLINFOABOUT" Value="https://openvpn.net/community/"/>
+        <Property Id="ARPURLUPDATEINFO" Value="https://openvpn.net/community-downloads/"/>
+        <Property Id="ARPNOMODIFY" Value="1"/>
+        <Property Id="ARPNOREPAIR" Value="1"/>
+        <Property Id="SimpleProductName" Value="$(var.PRODUCT_NAME)"/>
+        <Property Id="DisplayVersion" Value="$(var.PACKAGE_VERSION)"/>
+        <Property Id="MSICHECKCRCS" Value="1"/>
+        <Property Id="DISABLEROLLBACK" Value="yes"/>
+        <Property Id="EDITOR" Value="notepad.exe"/>
+        <PropertyRef Id="NETFRAMEWORK40FULL"/>
+
+        <Property Id="WIN102004" Secure="yes">
+            <DirectorySearch Id="searchAdvApiDir" Path="[SystemFolder]" Depth="0">
+                <FileSearch Id="searchAdvApiFile" Name="advapi32.dll" MinVersion="6.3.19041.0"/>
+            </DirectorySearch>
+        </Property>
+
+        <Property Id="NETADAPTERCX21" Secure="yes">
+            <DirectorySearch Id="searchAdvApiDir2" Path="[SystemFolder]" Depth="0">
+                <FileSearch Id="searchAdvApiDir2" Name="advapi32.dll" MinVersion="6.3.20348.0"/>
+            </DirectorySearch>
+        </Property>
+
+        <!--
+            Overwrite all files regardless of versions on install
+            See https://docs.microsoft.com/en-us/windows/win32/msi/reinstallmode
+        -->
+        <Property Id="REINSTALLMODE" Value="amus"/>
+
+        <Binary Id="Service.js" SourceFile="script\Service.js"/>
+        <Binary Id="PlapReg.js" SourceFile="script\PlapReg.js"/>
+        <Binary Id="ACL.js" SourceFile="script\ACL.js"/>
+
+        <CustomAction Id="GetInstallDirForPlap" BinaryKey="PlapReg.js" JScriptCall="GetInstallDir" />
+        <CustomAction Id="UpdatePlapReg" BinaryKey="PlapReg.js" JScriptCall="UpdatePlapReg" Execute="deferred" Impersonate="no" />
+
+        <CustomAction Id="CheckOpenVPNServiceStatus" BinaryKey="Service.js" JScriptCall="CheckOpenVPNServiceStatus" />
+        <CustomAction Id="ConfigureOpenVPNService"  BinaryKey="Service.js" JScriptCall="ConfigureOpenVPNService" Execute="deferred" Impersonate="no" />
+
+        <CustomAction Id="GetInstallDirForACL" BinaryKey="ACL.js" JScriptCall="GetInstallDir" Return="check" />
+        <CustomAction Id="SetACL" BinaryKey="ACL.js" JScriptCall="SetACL" Execute="deferred" Impersonate="no" Return="check" />
+
+        <!--
+            Detect system information
+        -->
+        <CustomAction Id="FindSystemInfo" BinaryKey="libopenvpnmsica.dll" DllEntry="FindSystemInfo" Execute="firstSequence"/>
+        <InstallUISequence>
+            <Custom Action="FindSystemInfo" After="FindRelatedProducts"/>
+        </InstallUISequence>
+        <InstallExecuteSequence>
+            <Custom Action="FindSystemInfo" After="FindRelatedProducts"/>
+            <Custom Action="CheckOpenVPNServiceStatus" After="ProcessComponents"/>
+            <Custom Action="ConfigureOpenVPNService" After="StartServices">NOT Installed OR REINSTALL</Custom>
+            <Custom Action="GetInstallDirForPlap" After="SetProductDirParam"/>
+            <Custom Action="UpdatePlapReg" After="InstallFiles"/>
+            <Custom Action="GetInstallDirForACL" After="SetProductDirParam">NOT Installed</Custom>
+            <Custom Action="SetACL" After="InstallFiles">NOT Installed</Custom>
+        </InstallExecuteSequence>
+        <UI>
+            <ProgressText Action="FindSystemInfo">Detecting system information</ProgressText>
+            <ProgressText Action="CheckOpenVPNServiceStatus">Checking status of OpenVPNService</ProgressText>
+            <ProgressText Action="ConfigureOpenVPNService">Configuring OpenVPNService</ProgressText>
+        </UI>
+
+        <Property Id="TAPWINDOWS6ADAPTERS" Secure="yes"/>
+        <Property Id="ACTIVETAPWINDOWS6ADAPTERS" Secure="yes"/>
+        <Property Id="OVPNDCOADAPTERS" Secure="yes"/>
+        <Property Id="ACTIVEOVPNDCOADAPTERS" Secure="yes"/>
+
+
+        <!--
+            Launch conditions
+        -->
+        <Condition Message="[SimpleProductName] requires Windows 10 or later version of Windows."><![CDATA[Installed OR (VersionNT>=603)]]></Condition>
+        <?if $(sys.BUILDARCH)~="x86" Or $(sys.BUILDARCH)~="ARM" ?>
+        <Condition Message="You are attempting to install a 32-bit variant of [SimpleProductName] on a 64-bit operating system. The 32-bit variant will not work with your operating system. An installation of a 64-bit variant is recommended."><![CDATA[Installed OR NOT VersionNT64]]></Condition>
+        <?endif?>
+
+
+        <!--
+            Upgrading functionality
+        -->
+        <MajorUpgrade
+            DowngradeErrorMessage="A newer version of [SimpleProductName] is already installed. Setup will now exit."
+            Schedule="afterInstallExecute"/>
+
+        <!--
+            Ensure that NSIS-based 2.4 is uninstalled
+        -->
+        <Property Id="NSIS_OPENVPN">
+            <RegistrySearch Id="nsis.reg.path" Root="HKLM" Key="SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\$(var.PRODUCT_NAME)" Name="UninstallString" Type="file"/>
+        </Property>
+
+        <Condition Message="Please uninstall the previous NSIS installation of OpenVPN before proceeding.">
+            <![CDATA[NOT NSIS_OPENVPN]]>
+        </Condition>
+
+        <!--
+            1. Set install folder with registry folder if detected.
+            2. Set install folder to the previous installation folder if detected. Use license.txt file to detect previous installation folder.
+            3. Allow overriding install folder by specifying INSTALLDIR=<folder> on the msiexec.exe command line.
+        -->
+        <Property Id="PRODUCTDIRREG">
+            <RegistrySearch Id="reg.path" Root="HKLM" Key="SOFTWARE\$(var.PRODUCT_NAME)" Type="directory"/>
+        </Property>
+        <SetProperty
+            After="AppSearch"
+            Action="SetProductDirReg"
+            Id="PRODUCTDIR"
+            Value="[PRODUCTDIRREG]"
+            Sequence="first">PRODUCTDIRREG AND NOT Installed</SetProperty>
+        <Property Id="PRODUCTDIRPREV">
+            <ComponentSearch Id="license.txt" Guid="{20A13016-5269-48AA-9932-F6E7CE044F40}"/>
+        </Property>
+        <SetProperty
+            After="SetProductDirReg"
+            Action="SetProductDirPrev"
+            Id="PRODUCTDIR"
+            Value="[PRODUCTDIRPREV]"
+            Sequence="first">PRODUCTDIRPREV AND NOT Installed</SetProperty>
+        <SetProperty
+            After="SetProductDirPrev"
+            Action="SetProductDirParam"
+            Id="PRODUCTDIR"
+            Value="[INSTALLDIR]"
+            Sequence="first">INSTALLDIR AND NOT Installed AND NOT WIX_UPGRADE_DETECTED</SetProperty>
+
+
+        <!--
+            1. Set executables folder with registry folder if detected.
+            2. Set executables folder to the previous executable folder if detected. Use openvpn.exe file to detect previous executable folder.
+        -->
+        <Property Id="BINDIRREG">
+            <RegistrySearch Id="reg.exe_path" Root="HKLM" Key="SOFTWARE\$(var.PRODUCT_NAME)" Name="exe_path" Type="file"/>
+        </Property>
+        <SetProperty
+            After="AppSearch"
+            Action="SetBinDirReg"
+            Id="BINDIR"
+            Value="[BINDIRREG]"
+            Sequence="first">BINDIRREG AND NOT Installed</SetProperty>
+        <Property Id="BINDIRPREV">
+            <ComponentSearch Id="bin.openvpn.exe" Guid="{4D920FC9-DF3C-4D34-ADE6-3EEEF8AE901A}"/>
+        </Property>
+        <SetProperty
+            After="SetBinDirReg"
+            Action="SetBinDirPrev"
+            Id="BINDIR"
+            Value="[BINDIRPREV]"
+            Sequence="first">BINDIRPREV AND NOT Installed</SetProperty>
+
+
+        <!--
+            1. Set configuration folder with registry folder if detected.
+            2. Set configuration folder to the previous installation folder if detected. Use README.txt file to detect previous configuration folder.
+            3. Allow overriding configuration folder by specifying CONFIG=<folder> on the msiexec.exe command line.
+        -->
+        <Property Id="CONFIGDIRREG">
+            <RegistrySearch Id="reg.config_dir" Root="HKLM" Key="SOFTWARE\$(var.PRODUCT_NAME)" Name="config_dir" Type="directory"/>
+        </Property>
+        <SetProperty
+            After="AppSearch"
+            Action="SetConfigDirReg"
+            Id="CONFIGDIR"
+            Value="[CONFIGDIRREG]"
+            Sequence="first">CONFIGDIRREG AND NOT Installed</SetProperty>
+        <Property Id="CONFIGDIRPREV">
+            <ComponentSearch Id="config.README.txt" Guid="{9C3B43AF-1399-4E6A-92CA-D7BA3B6BCC3C}"/>
+        </Property>
+        <SetProperty
+            After="SetConfigDirReg"
+            Action="SetConfigDirPrev"
+            Id="CONFIGDIR"
+            Value="[CONFIGDIRPREV]"
+            Sequence="first">CONFIGDIRPREV AND NOT Installed</SetProperty>
+        <SetProperty
+            After="SetConfigDirPrev"
+            Action="SetConfigDirParam"
+            Id="CONFIGDIR"
+            Value="[CONFIG]"
+            Sequence="first">CONFIG AND NOT Installed</SetProperty>
+
+
+        <!--
+            1. Set auto-start configuration folder with registry folder if detected.
+            2. Set auto-start configuration folder to the previous installation folder if detected. Use README.txt file to detect previous configuration folder.
+            3. Allow overriding auto-start configuration folder by specifying CONFIGAUTO=<folder> on the msiexec.exe command line.
+        -->
+        <Property Id="CONFIGAUTODIRREG">
+            <RegistrySearch Id="reg.autostart_config_dir" Root="HKLM" Key="SOFTWARE\$(var.PRODUCT_NAME)" Name="autostart_config_dir" Type="directory"/>
+        </Property>
+        <SetProperty
+            After="AppSearch"
+            Action="SetAutostartConfigDirReg"
+            Id="CONFIGAUTODIR"
+            Value="[CONFIGAUTODIRREG]"
+            Sequence="first">CONFIGAUTODIRREG AND NOT Installed</SetProperty>
+        <Property Id="CONFIGAUTODIRPREV">
+            <ComponentSearch Id="config_auto.README.txt" Guid="{6986BED5-CFB0-4D9F-AB49-1CF2C868395D}"/>
+        </Property>
+        <SetProperty
+            After="SetAutostartConfigDirReg"
+            Action="SetAutostartConfigDirPrev"
+            Id="CONFIGAUTODIR"
+            Value="[CONFIGAUTODIRPREV]"
+            Sequence="first">CONFIGAUTODIRPREV AND NOT Installed</SetProperty>
+        <SetProperty
+            After="SetAutostartConfigDirPrev"
+            Action="SetAutostartConfigDirParam"
+            Id="CONFIGAUTODIR"
+            Value="[CONFIGAUTO]"
+            Sequence="first">CONFIGAUTO AND NOT Installed</SetProperty>
+
+
+        <!--
+            1. Set documentation folder to the previous documentation folder if detected. Use INSTALL_win32.txt file to detect previous documentation folder.
+            2. Allow overriding documentation folder by specifying DOC=<folder> on the msiexec.exe command line.
+        -->
+        <Property Id="DOCDIRPREV">
+            <ComponentSearch Id="doc.INSTALL_win32.txt" Guid="{2437051B-8A0A-4391-BA43-C2DE4BCCBDD5}"/>
+        </Property>
+        <SetProperty
+            After="AppSearch"
+            Action="SetDocDirPrev"
+            Id="DOCDIR"
+            Value="[DOCDIRPREV]"
+            Sequence="first">DOCDIRPREV AND NOT Installed</SetProperty>
+        <SetProperty
+            After="SetDocDirPrev"
+            Action="SetDocDirParam"
+            Id="DOCDIR"
+            Value="[DOC]"
+            Sequence="first">DOC AND NOT Installed</SetProperty>
+
+
+        <!--
+            1. Set Easy RSA folder to the previous Easy RSA folder if detected. Use README.txt file to detect previous Easy RSA folder.
+            2. Allow overriding Easy RSA folder by specifying EASYRSA=<folder> on the msiexec.exe command line.
+        -->
+        <Property Id="EASYRSADIRPREV">
+            <ComponentSearch Id="easyrsa.README.txt" Guid="{69F47537-3E49-4768-9953-BD880272A13B}"/>
+        </Property>
+        <SetProperty
+            After="AppSearch"
+            Action="SetEasyRSADirPrev"
+            Id="EASYRSADIR"
+            Value="[EASYRSADIRPREV]"
+            Sequence="first">EASYRSADIRPREV AND NOT Installed</SetProperty>
+        <SetProperty
+            After="SetEasyRSADirPrev"
+            Action="SetEasyRSADirParam"
+            Id="EASYRSADIR"
+            Value="[EASYRSA]"
+            Sequence="first">EASYRSA AND NOT Installed</SetProperty>
+
+        <!--
+            1. Set sample configuration folder to the previous sample configuration folder if detected. Use sample.ovpn file to detect previous sample configuration folder.
+            2. Allow overriding sample configuration folder by specifying SAMPLECFG=<folder> on the msiexec.exe command line.
+        -->
+        <Property Id="SAMPLECFGDIRPREV">
+            <ComponentSearch Id="samplecfg.sample.$(var.CONFIG_EXTENSION)" Guid="{48ECE02F-3E2B-4708-B736-8D36CBCFF509}"/>
+        </Property>
+        <SetProperty
+            After="AppSearch"
+            Action="SetSampleCfgDirPrev"
+            Id="SAMPLECFGDIR"
+            Value="[SAMPLECFGDIRPREV]"
+            Sequence="first">SAMPLECFGDIRPREV AND NOT Installed</SetProperty>
+        <SetProperty
+            After="SetSampleCfgDirPrev"
+            Action="SetSampleCfgDirParam"
+            Id="SAMPLECFGDIR"
+            Value="[SAMPLECFG]"
+            Sequence="first">SAMPLECFG AND NOT Installed</SetProperty>
+
+
+        <!--
+            1. Initialize log append setting with default value.
+            2. Set log append setting with registry value if detected.
+        -->
+        <Property Id="LOGAPPEND" Value="0"/>
+        <Property Id="LOGAPPENDREG">
+            <RegistrySearch Id="reg.log_append" Root="HKLM" Key="SOFTWARE\$(var.PRODUCT_NAME)" Name="log_append" Type="raw"/>
+        </Property>
+        <SetProperty
+            After="AppSearch"
+            Action="SetLogAppendReg"
+            Id="LOGAPPEND"
+            Value="[LOGAPPENDREG]"
+            Sequence="first">LOGAPPENDREG AND NOT Installed</SetProperty>
+
+
+        <!--
+            1. Initialize disable save password setting with default value.
+            2. Set disable save password setting with registry value if detected.
+        -->
+        <Property Id="DISABLESAVEPWD" Value="#0"/>
+        <Property Id="DISABLESAVEPWDREG">
+            <RegistrySearch Id="reg.disable_save_passwords" Root="HKLM" Key="SOFTWARE\$(var.PRODUCT_NAME)" Name="disable_save_passwords" Type="raw"/>
+        </Property>
+        <SetProperty
+            After="AppSearch"
+            Action="SetDisableSavePwdReg"
+            Id="DISABLESAVEPWD"
+            Value="[DISABLESAVEPWDREG]"
+            Sequence="first">DISABLESAVEPWDREG AND NOT Installed</SetProperty>
+
+
+        <!--
+            1. Initialize OpenVPN administrators group setting with default value.
+            2. Set OpenVPN administrators group setting with registry value if detected.
+        -->
+        <Property Id="ADMINGROUP" Value="$(var.PRODUCT_NAME) Administrators"/>
+        <Property Id="ADMINGROUPREG">
+            <RegistrySearch Id="reg.ovpn_admin_group" Root="HKLM" Key="SOFTWARE\$(var.PRODUCT_NAME)" Name="ovpn_admin_group" Type="raw"/>
+        </Property>
+        <SetProperty
+            After="AppSearch"
+            Action="SetAdminGroupReg"
+            Id="ADMINGROUP"
+            Value="[ADMINGROUPREG]"
+            Sequence="first">ADMINGROUPREG AND NOT Installed</SetProperty>
+
+
+        <!--
+            1. Initialize priority setting with default value.
+            2. Set priority setting with registry value if detected.
+        -->
+        <Property Id="PRIORITY" Value="NORMAL_PRIORITY_CLASS"/>
+        <Property Id="PRIORITYREG">
+            <RegistrySearch Id="reg.priority" Root="HKLM" Key="SOFTWARE\$(var.PRODUCT_NAME)" Name="priority" Type="raw"/>
+        </Property>
+        <SetProperty
+            After="AppSearch"
+            Action="SetPriorityReg"
+            Id="PRIORITY"
+            Value="[PRIORITYREG]"
+            Sequence="first">PRIORITYREG AND NOT Installed</SetProperty>
+
+        <!--
+            Folders/Files
+        -->
+        <Directory Id="TARGETDIR" Name="SourceDir">
+            <Directory Id="$(var.PROGRAM_FILES_DIR)">
+                <Directory Id="PRODUCTDIR" Name="$(var.PRODUCT_NAME)">
+                    <Component Id="license.txt" Guid="{20A13016-5269-48AA-9932-F6E7CE044F40}">
+                        <File Name="license.txt" Source="!(bindpath.build)$(var.PRODUCT_PLATFORM)\license.txt"/>
+                    </Component>
+
+                    <Directory Id="BINDIR" Name="bin">
+                        <Component Id="bin.vcruntime140.dll" Guid="{B4440841-D2A6-4E2C-9B59-67591311F955}">
+                            <File Name="vcruntime140.dll" Source="vcredist\$(sys.BUILDARCH)\vcruntime140.dll"/>
+                        </Component>
+                        <Component Id="bin.libcrypto_3.dll" Guid="{811694A9-DC99-4CFA-BD72-4877F8E32C7C}">
+                            <File Name="libcrypto-3$(var.OPENSSL_PLAT).dll" Source="!(bindpath.openvpnbin)libcrypto-3$(var.OPENSSL_PLAT).dll"/>
+                        </Component>
+                        <Component Id="bin.libpkcs11_helper_1.dll" Guid="{62BB5466-934A-41FE-989B-9D0B6BD5151F}">
+                            <File Name="libpkcs11-helper-1.dll" Source="!(bindpath.openvpnbin)libpkcs11-helper-1.dll"/>
+                        </Component>
+                        <Component Id="bin.libssl_3.dll" Guid="{34B9FB21-7621-4C6A-8CA0-2C907F6ADDCE}">
+                            <File Name="libssl-3$(var.OPENSSL_PLAT).dll" Source="!(bindpath.openvpnbin)libssl-3$(var.OPENSSL_PLAT).dll"/>
+                        </Component>
+                        <Component Id="bin.openssl.exe" Guid="{E8876024-809B-40F1-A13B-A0DACFAA0AF0}">
+                            <File Name="openssl.exe" Source="!(bindpath.openssltools)openssl.exe"/>
+                        </Component>
+                        <Component Id="bin.openvpn.exe" Guid="{4D920FC9-DF3C-4D34-ADE6-3EEEF8AE901A}">
+                            <File Id="bin.openvpn.exe" Name="openvpn.exe" Source="!(bindpath.openvpnbin)openvpn.exe"/>
+                        </Component>
+                        <Component Id="bin.openvpn_gui.exe" Guid="{5A893CD4-EA7E-4887-89D0-15BBE904FE11}">
+                            <File Id="bin.openvpn_gui.exe" Name="openvpn-gui.exe" Source="!(bindpath.openvpnguibin)openvpn-gui.exe"/>
+                        </Component>
+                        <Component Id="bin.openvpnserv.exe" Guid="{43A4F408-9399-4BD7-9978-0ECE4A582929}">
+                            <File Name="openvpnserv.exe" Source="!(bindpath.openvpnserv)openvpnserv.exe" KeyPath="yes"/>
+                            <File Name="openvpnservmsg.dll" Source="!(bindpath.openvpnserv)openvpnservmsg.dll"/>
+                            <ServiceControl
+                                Id="OpenVPNServiceInteractive"
+                                Name="OpenVPNServiceInteractive"
+                                Stop="both"
+                                Start="install"
+                                Remove="uninstall"/>
+                            <ServiceInstall
+                                Id="OpenVPNServiceInteractive"
+                                Name="OpenVPNServiceInteractive"
+                                DisplayName="OpenVPN Interactive Service"
+                                Description="Allows OpenVPN GUI and other clients to establish OpenVPN connections without administrative privileges in a secure way."
+                                Type="shareProcess"
+                                Start="auto"
+                                ErrorControl="normal">
+                                <ServiceDependency Id="Dhcp"/>
+                            </ServiceInstall>
+                        </Component>
+                        <Component Id="bin.openvpnserv2.exe" Guid="{8867EEBF-B928-49D7-A1F5-D33E2BCAAD70}">
+                            <File Name="openvpnserv2.exe" Source="!(bindpath.openvpnserv2)openvpnserv2.exe"/>
+                            <ServiceControl
+                                Id="OpenVPNService"
+                                Name="OpenVPNService"
+                                Stop="both"
+                                Remove="uninstall"/>
+                            <ServiceInstall
+                                Id="OpenVPNService"
+                                Name="OpenVPNService"
+                                DisplayName="OpenVPNService"
+                                Description="Responsible for automatic start of OpenVPN instances."
+                                Type="ownProcess"
+                                Start="disabled"
+                                Account="NT SERVICE\OpenVPNService"
+                                ErrorControl="normal">
+                                <ServiceDependency Id="OpenVPNServiceInteractive"/>
+                            </ServiceInstall>
+                        </Component>
+                        <Component Id="bin.tapctl.exe" Guid="{5A294591-0F71-470F-977B-DD288AB2B437}">
+                            <File Name="tapctl.exe" Source="!(bindpath.openvpntapctl)tapctl.exe" KeyPath="yes"/>
+                        </Component>
+                        <Component Id="bin.libopenvpn_plap.dll" Guid="{E20EDCF2-7717-4069-8633-8D35695CD299}">
+                            <File Id="bin.libopenvpn_plap.dll" Name="libopenvpn_plap.dll" Source="!(bindpath.openvpnguibin)libopenvpn_plap.dll"/>
+                        </Component>
+                        <Component Id="bin.openvpn_plap_install.reg" Guid="{3801F308-5C5D-4604-8290-736CB61677A9}">
+                            <File Id="bin.openvpn_plap_install.reg" Name="openvpn-plap-install.reg" Source="!(bindpath.openvpngui)\plap\openvpn-plap-install.reg"/>
+                        </Component>
+                        <Component Id="bin.openvpn_plap_uninstall.reg" Guid="{89CF3E0E-562A-4BF3-8700-96E8F13909C8}">
+                            <File Id="bin.openvpn_plap_uninstall.reg" Name="openvpn-plap-uninstall.reg" Source="!(bindpath.openvpngui)\plap\openvpn-plap-uninstall.reg"/>
+                        </Component>
+                    </Directory>
+
+                    <Directory Id="CONFIGDIR" Name="config">
+                        <Component Id="config.README.txt" Guid="{9C3B43AF-1399-4E6A-92CA-D7BA3B6BCC3C}">
+                            <File Id="config.README.txt" Name="README.txt" Source="!(bindpath.build)README-config.txt"/>
+                            <RemoveFile Id="config.migrate.cleanup" Property="CONFIGDIR" Name="Where are my configs files.txt" On="uninstall"/>
+                        </Component>
+                    </Directory>
+
+                    <Directory Id="CONFIGAUTODIR" Name="config-auto">
+                        <Component Id="config_auto.README.txt" Guid="{6986BED5-CFB0-4D9F-AB49-1CF2C868395D}">
+                            <File Name="README.txt" Source="!(bindpath.build)README-config-auto.txt"/>
+                        </Component>
+                    </Directory>
+
+                    <Directory Id="DOCDIR" Name="doc">
+                        <Component Id="doc.INSTALL_win32.txt" Guid="{2437051B-8A0A-4391-BA43-C2DE4BCCBDD5}">
+                            <File Name="INSTALL-win32.txt" Source="!(bindpath.build)INSTALL-win32.txt"/>
+                        </Component>
+                        <Component Id="doc.openvpn.8.html" Guid="{81E681BB-B296-44FC-B547-595459E7CE1B}">
+                            <File Name="openvpn.8.html" Source="!(bindpath.openvpndoc)openvpn.8.html"/>
+                        </Component>
+                    </Directory>
+
+                    <Directory Id="EASYRSADIR" Name="easy-rsa">
+                        <Component Id="easyrsa.changelog" Guid="{FBF83B41-C0B9-46D2-82AC-99288113005F}">
+                            <File Name="ChangeLog" Source="!(bindpath.easyrsa)\ChangeLog"/>
+                        </Component>
+                        <Component Id="easyrsa.easyrsa" Guid="{8FF458C6-5CC7-46AD-B42B-AEA0454BC2F4}">
+                            <File Name="easyrsa" Source="!(bindpath.easyrsa)\easyrsa"/>
+                        </Component>
+                        <Component Id="easyrsa.easyrsa_start.bat" Guid="{73B9B29E-E5D7-4AD0-ADEE-FB1B5306711E}">
+                            <File Name="EasyRSA-Start.bat" Source="!(bindpath.easyrsa)\EasyRSA-Start.bat"/>
+                        </Component>
+                        <Component Id="easyrsa.openssl_easyrsa.cnf" Guid="{68190566-5984-4D76-AA64-5FA3A96CCC4E}">
+                            <File Name="openssl-easyrsa.cnf" Source="!(bindpath.easyrsa)\openssl-easyrsa.cnf"/>
+                        </Component>
+                        <Component Id="easyrsa.vars.example" Guid="{7032A7EC-FED9-496D-9619-9F29C22A866B}">
+                            <File Name="vars.example" Source="!(bindpath.easyrsa)\vars.example"/>
+                        </Component>
+                        <Component Id="easyrsa.copying.html" Guid="{CF0753CE-1583-412A-B2C4-941662EC1EF2}">
+                            <File Name="COPYING.html" Source="!(bindpath.easyrsa)\COPYING.html"/>
+                        </Component>
+                        <Component Id="easyrsa.readme.html" Guid="{99D19F03-CBD0-487A-A165-EFA7451DAC05}">
+                            <File Name="README.html" Source="!(bindpath.easyrsa)\README.html"/>
+                        </Component>
+                        <Component Id="easyrsa.readme.quickstart.html" Guid="{810800FE-435C-49C7-B1AC-6D2BFE0543E1}">
+                            <File Name="README.quickstart.html" Source="!(bindpath.easyrsa)\README.quickstart.html"/>
+                        </Component>
+                        <Component Id="easyrsa.copying.md" Guid="{0B169A7A-BB86-497A-B92E-1E76287B7F00}">
+                            <File Name="COPYING.md" Source="!(bindpath.easyrsa)\COPYING.md"/>
+                        </Component>
+                        <Component Id="easyrsa.readme_windows.txt" Guid="{4E412AF9-839C-43DD-ADCF-81B0865F8029}">
+                            <File Name="README-Windows.txt" Source="!(bindpath.easyrsa)\README-Windows.txt"/>
+                        </Component>
+
+                        <Directory Id="EASYRSADIR.BIN" Name="bin">
+                            <Component Id="easyrsa.bin.awk.exe" Guid="{2633D452-FCA9-485C-89D0-EDFAE7AACEA5}">
+                                <File Name="awk.exe" Source="!(bindpath.easyrsa)\bin\awk.exe"/>
+                            </Component>
+                            <Component Id="easyrsa.bin.cat.exe" Guid="{6F68B583-3F31-42BD-960B-F1DB86479BF8}">
+                                <File Name="cat.exe" Source="!(bindpath.easyrsa)\bin\cat.exe"/>
+                            </Component>
+                            <Component Id="easyrsa.bin.cp.exe" Guid="{CE7B5061-E44F-46C4-9C0E-B6795C228AC9}">
+                                <File Name="cp.exe" Source="!(bindpath.easyrsa)\bin\cp.exe"/>
+                            </Component>
+                            <Component Id="easyrsa.bin.date.exe" Guid="{41030315-4F05-45B5-BEC0-9515D0B6FF3C}">
+                                <File Name="date.exe" Source="!(bindpath.easyrsa)\bin\date.exe"/>
+                            </Component>
+                            <Component Id="easyrsa.bin.diff.exe" Guid="{92BFE44C-8EF5-4800-BC6C-C32D727796BC}">
+                                <File Name="diff.exe" Source="!(bindpath.easyrsa)\bin\diff.exe"/>
+                            </Component>
+                            <Component Id="easyrsa.bin.grep.exe" Guid="{13566D79-D95D-4ADC-B2F6-A8529B2F56BE}">
+                                <File Name="grep.exe" Source="!(bindpath.easyrsa)\bin\grep.exe"/>
+                            </Component>
+                            <Component Id="easyrsa.bin.ls.exe" Guid="{E14FAA3D-3299-4AB5-ADC6-8AFF67A5508E}">
+                                <File Name="ls.exe" Source="!(bindpath.easyrsa)\bin\ls.exe"/>
+                            </Component>
+                            <Component Id="easyrsa.bin.md5sum.exe" Guid="{CF1F048F-9941-405D-BE57-0CC3660CAEBF}">
+                                <File Name="md5sum.exe" Source="!(bindpath.easyrsa)\bin\md5sum.exe"/>
+                            </Component>
+                            <Component Id="easyrsa.bin.mkdir.exe" Guid="{279A157F-662E-483C-9780-5D9AB54BB222}">
+                                <File Name="mkdir.exe" Source="!(bindpath.easyrsa)\bin\mkdir.exe"/>
+                            </Component>
+                            <Component Id="easyrsa.bin.mv.exe" Guid="{855E68BE-109B-44A8-A42A-299F788B3A4C}">
+                                <File Name="mv.exe" Source="!(bindpath.easyrsa)\bin\mv.exe"/>
+                            </Component>
+                            <Component Id="easyrsa.bin.printf.exe" Guid="{6CA1E952-B22F-4326-A9F8-BAF2CE4DBB87}">
+                                <File Name="printf.exe" Source="!(bindpath.easyrsa)\bin\printf.exe"/>
+                            </Component>
+                            <Component Id="easyrsa.bin.rm.exe" Guid="{D9E2687D-87FA-4B8A-BED9-A2D3FB1BEBF2}">
+                                <File Name="rm.exe" Source="!(bindpath.easyrsa)\bin\rm.exe"/>
+                            </Component>
+                            <Component Id="easyrsa.bin.sed.exe" Guid="{BB09F65D-AF34-469E-9027-4E6022FF1311}">
+                                <File Name="sed.exe" Source="!(bindpath.easyrsa)\bin\sed.exe"/>
+                            </Component>
+                            <Component Id="easyrsa.bin.sh.exe" Guid="{8B63AD2C-27CC-4A8F-9FA2-FEC4882AA564}">
+                                <File Name="sh.exe" Source="!(bindpath.easyrsa)\bin\sh.exe"/>
+                            </Component>
+                            <Component Id="easyrsa.bin.which.exe" Guid="{76EA7581-0E37-43D4-B573-F730AFA799F8}">
+                                <File Name="which.exe" Source="!(bindpath.easyrsa)\bin\which.exe"/>
+                            </Component>
+                            <Component Id="easyrsa.bin.easyrsa_shell_init.sh" Guid="{594834EB-EED6-4D79-9D9C-CD670E019EE7}">
+                                <File Name="easyrsa-shell-init.sh" Source="!(bindpath.easyrsa)\bin\easyrsa-shell-init.sh"/>
+                            </Component>
+                        </Directory>
+
+                        <Directory Id="EASYRSADIR.DOC" Name="doc">
+                            <Component Id="easyrsa.doc.easyrsa_advanced.html" Guid="{376D8D79-9219-4FB4-B074-8E125C3AC8A5}">
+                                <File Name="EasyRSA-Advanced.html" Source="!(bindpath.easyrsa)\doc\EasyRSA-Advanced.html"/>
+                            </Component>
+                            <Component Id="easyrsa.doc.easyrsa_readme.html" Guid="{89CB1AF3-FDA6-437A-A53E-1F70E582640E}">
+                                <File Name="EasyRSA-Readme.html" Source="!(bindpath.easyrsa)\doc\EasyRSA-Readme.html"/>
+                            </Component>
+                            <Component Id="easyrsa.doc.easyrsa_upgrade_notes.html" Guid="{AC4984BF-FA9C-4A48-B3D4-5E02354381E1}">
+                                <File Name="EasyRSA-Upgrade-Notes.html" Source="!(bindpath.easyrsa)\doc\EasyRSA-Upgrade-Notes.html"/>
+                            </Component>
+                            <Component Id="easyrsa.doc.hacking.html" Guid="{BF3BCD42-8132-479E-A96D-3661025A7820}">
+                                <File Name="Hacking.html" Source="!(bindpath.easyrsa)\doc\Hacking.html"/>
+                            </Component>
+                            <Component Id="easyrsa.doc.intro_to_pki.html" Guid="{D1616A08-EF89-495B-AB6C-93183D943B5F}">
+                                <File Name="Intro-To-PKI.html" Source="!(bindpath.easyrsa)\doc\Intro-To-PKI.html"/>
+                            </Component>
+                        </Directory>
+
+                        <Directory Id="EASYRSADIR.LICENSING" Name="Licensing">
+                            <Component Id="easyrsa.licensing.gpl_2.0.txt" Guid="{AEA65E64-51F0-4919-A0B8-D075A06658B8}">
+                                <File Name="gpl-2.0.txt" Source="!(bindpath.easyrsa)\licensing\gpl-2.0.txt"/>
+                            </Component>
+                            <Component Id="easyrsa.licensing.license_openssl.txt" Guid="{EE81E309-B2C8-4879-9DA5-C0FDA016354E}">
+                                <File Name="LICENSE-OpenSSL.txt" Source="!(bindpath.easyrsa)\licensing\LICENSE-OpenSSL.txt"/>
+                            </Component>
+                            <Component Id="easyrsa.licensing.mksh_win32.txt" Guid="{BB26EDA2-7DEC-49F3-AD57-F26F4B2D0728}">
+                                <File Name="mksh-Win32.txt" Source="!(bindpath.easyrsa)\licensing\mksh-Win32.txt"/>
+                            </Component>
+                        </Directory>
+
+                        <Directory Id="EASYRSADIR.X509TYPES" Name="x509-types">
+                            <Component Id="easyrsa.x509types.ca" Guid="{207CE196-86FB-484C-BF4C-C577DBD1EF9E}">
+                                <File Name="ca" Source="!(bindpath.easyrsa)\x509-types\ca"/>
+                            </Component>
+                            <Component Id="easyrsa.x509types.client" Guid="{C11D9541-D91E-43E2-8D21-D760B9EB038B}">
+                                <File Name="client" Source="!(bindpath.easyrsa)\x509-types\client"/>
+                            </Component>
+                            <Component Id="easyrsa.x509types.code_signing" Guid="{FDC29871-A112-4AD2-869A-F9F80FC4A167}">
+                                <File Name="code-signing" Source="!(bindpath.easyrsa)\x509-types\code-signing"/>
+                            </Component>
+                            <Component Id="easyrsa.x509types.common" Guid="{8A9D16B3-1D87-4816-BF36-4E419C8D31BE}">
+                                <File Name="COMMON" Source="!(bindpath.easyrsa)\x509-types\COMMON"/>
+                            </Component>
+                            <Component Id="easyrsa.x509types.email" Guid="{A8EBF994-63B9-4731-BC27-93CFDCFC579F}">
+                                <File Name="email" Source="!(bindpath.easyrsa)\x509-types\email"/>
+                            </Component>
+                            <Component Id="easyrsa.x509types.kdc" Guid="{DA1F3D82-2808-4CC0-8E59-FC34ABFEC2E0}">
+                                <File Name="kdc" Source="!(bindpath.easyrsa)\x509-types\kdc"/>
+                            </Component>
+                            <Component Id="easyrsa.x509types.server" Guid="{1F23B67D-67E6-4F0A-B23E-E9CFC7CF5F06}">
+                                <File Name="server" Source="!(bindpath.easyrsa)\x509-types\server"/>
+                            </Component>
+                            <Component Id="easyrsa.x509types.serverclient" Guid="{40EDD9D9-3298-4EC6-B9AB-C9E46314969F}">
+                                <File Name="serverClient" Source="!(bindpath.easyrsa)\x509-types\serverClient"/>
+                            </Component>
+                        </Directory>
+                    </Directory>
+
+                    <Directory Id="RESDIR" Name="res">
+                        <Component Id="res.ovpn.ico" Guid="{01C7FEE2-2F5B-4BBF-A7CF-7B7B5E2B44D2}">
+                            <File Id="res.ovpn.ico" Name="ovpn.ico" Source="artwork\ovpn.ico"/>
+                        </Component>
+                    </Directory>
+
+                    <Directory Id="SAMPLECFGDIR" Name="sample-config">
+                        <Component Id="samplecfg.client.$(var.CONFIG_EXTENSION)" Guid="{5A762634-C12E-4D34-B9C6-D6C33513FAF8}">
+                            <File Name="client.$(var.CONFIG_EXTENSION)" Source="!(bindpath.build)$(var.PRODUCT_PLATFORM)\client.ovpn"/>
+                        </Component>
+                        <Component Id="samplecfg.server.$(var.CONFIG_EXTENSION)" Guid="{B0B5E776-3C7A-4B86-87BF-6FAFF9F83E34}">
+                            <File Name="server.$(var.CONFIG_EXTENSION)" Source="!(bindpath.build)$(var.PRODUCT_PLATFORM)\server.ovpn"/>
+                        </Component>
+                    </Directory>
+
+                    <Directory Id="SSL" Name="ssl">
+                        <Directory Id="MODULES" Name="modules">
+                            <Component Id="bin.ssl.legacy.dll" Guid="{3C444F3B-3963-4065-AB41-A1DF4F50F5E9}">
+                                <File Name="legacy.dll" Source="!(bindpath.opensslbin)legacy.dll"/>
+                            </Component>
+                        </Directory>
+                    </Directory>
+                </Directory>
+            </Directory>
+
+            <Directory Id="CommonAppDataFolder">
+                <Directory Id="ProgramDataFolder.OpenVPN" Name="$(var.PRODUCT_NAME)">
+                    <Directory Id="LOGDIR" Name="Log">
+                        <!-- Folder permissions -->
+                        <Component Id="LOGDIR.permissions" Guid="{B2C34E28-8F90-4AE8-8D56-39A7E0D872A0}" KeyPath="yes">
+                            <CreateFolder>
+                                <util:PermissionEx User="NT SERVICE\OpenVPNService" GenericRead="yes" GenericWrite="yes" />
+                            </CreateFolder>
+                        </Component>
+
+                        <!-- README file -->
+                        <Component Id="log.README.txt" Guid="{CD05C1F7-99E7-45C9-8DE5-9C7FB73EE911}">
+                            <File Id="log.README.txt" Name="README.txt" Source="!(bindpath.build)README-log.txt"/>
+                        </Component>
+                    </Directory>
+                </Directory>
+            </Directory>
+
+            <Directory Id="ProgramMenuFolder">
+                <Directory Id="ProductShortcutFolder" Name="$(var.PRODUCT_NAME)">
+                    <Component Id="shortcut.openvpn_gui.exe" Guid="{EC5742CF-E221-497C-A411-6CF74A298612}">
+                        <Shortcut
+                            Id="shortcut.openvpn_gui.exe"
+                            Name="$(var.PRODUCT_NAME) GUI"
+                            Target="[BINDIR]openvpn-gui.exe"
+                            WorkingDirectory="BINDIR"
+                            Icon="openvpn.ico"/>
+                        <RemoveFolder Id="shortcut.openvpn_gui.exe" On="uninstall"/>
+                        <RegistryValue Root="HKCU" Key="Software\$(var.PRODUCT_NAME)\Shortcuts" Name="openvpn_gui.exe" Type="integer" Value="1"/>
+                    </Component>
+
+                    <Directory Id="DocumentationShortcutFolder" Name="Documentation">
+                        <Component Id="shortcut.doc.INSTALL_win32.txt" Guid="{B9929143-87F7-4BE8-A4A8-C5A41E6E180D}">
+                            <Shortcut
+                                Id="shortcut.doc.INSTALL_win32.txt"
+                                Name="$(var.PRODUCT_NAME) Windows Notes"
+                                Target="[DOCDIR]INSTALL-win32.txt"
+                                WorkingDirectory="DOCDIR"/>
+                            <RemoveFolder Id="shortcut.doc.INSTALL_win32.txt" On="uninstall"/>
+                            <RegistryValue Root="HKCU" Key="Software\$(var.PRODUCT_NAME)\Shortcuts" Name="doc.INSTALL_win32.txt" Type="integer" Value="1"/>
+                        </Component>
+                        <Component Id="shortcut.doc.openvpn.8.html" Guid="{58361bff-242a-4f46-9665-aaf414a49d93}">
+                            <Shortcut
+                                Id="shortcut.doc.openvpn.8.html"
+                                Name="$(var.PRODUCT_NAME) Manual Page"
+                                Target="[DOCDIR]openvpn.8.html"
+                                WorkingDirectory="DOCDIR"/>
+                            <RemoveFolder Id="shortcut.doc.openvpn.8.html" On="uninstall"/>
+                            <RegistryValue Root="HKCU" Key="Software\$(var.PRODUCT_NAME)\Shortcuts" Name="doc.openvpn.8.html" Type="integer" Value="1"/>
+                        </Component>
+                        <Component Id="shortcut.doc.howto.url" Guid="{0C89847F-45F6-4BBF-9B20-B5FA9BD69906}">
+                            <File Name="$(var.PRODUCT_NAME) HOWTO.url" Source="bookmarks\howto.url"/>
+                            <RemoveFolder Id="shortcut.doc.howto.url" On="uninstall"/>
+                            <RegistryValue Root="HKCU" Key="Software\$(var.PRODUCT_NAME)\Shortcuts" Name="doc.howto.url" Type="integer" Value="1" KeyPath="yes"/>
+                        </Component>
+                        <Component Id="shortcut.doc.support.url" Guid="{2CC129A7-745C-48A5-9C7B-8AFB770D0B85}">
+                            <File Name="$(var.PRODUCT_NAME) Support.url" Source="bookmarks\support.url"/>
+                            <RemoveFolder Id="shortcut.doc.support.url" On="uninstall"/>
+                            <RegistryValue Root="HKCU" Key="Software\$(var.PRODUCT_NAME)\Shortcuts" Name="doc.support.url" Type="integer" Value="1" KeyPath="yes"/>
+                        </Component>
+                        <Component Id="shortcut.doc.website.url" Guid="{9C270D5B-EDE6-4655-A01F-FD70F48C23AB}">
+                            <File Name="$(var.PRODUCT_NAME) Web Site.url" Source="bookmarks\website.url"/>
+                            <RemoveFolder Id="shortcut.doc.website.url" On="uninstall"/>
+                            <RegistryValue Root="HKCU" Key="Software\$(var.PRODUCT_NAME)\Shortcuts" Name="doc.website.url" Type="integer" Value="1" KeyPath="yes"/>
+                        </Component>
+                        <Component Id="shortcut.doc.wiki.url" Guid="{C36D5855-EBE3-4705-B851-96C8A01378DF}">
+                            <File Name="$(var.PRODUCT_NAME) Wiki.url" Source="bookmarks\wiki.url"/>
+                            <RemoveFolder Id="shortcut.doc.wiki.url" On="uninstall"/>
+                            <RegistryValue Root="HKCU" Key="Software\$(var.PRODUCT_NAME)\Shortcuts" Name="doc.wiki.url" Type="integer" Value="1" KeyPath="yes"/>
+                        </Component>
+                    </Directory>
+
+                    <Directory Id="ShortcutsShortcutFolder" Name="Shortcuts">
+                        <Component Id="shortcut.config" Guid="{54EDFEF4-E2FB-4310-BC46-74D3CAEB8C03}">
+                            <Shortcut
+                                Id="shortcut.config"
+                                Name="$(var.PRODUCT_NAME) Configuration File Directory"
+                                Target="[CONFIGDIR]"
+                                WorkingDirectory="CONFIGDIR"/>
+                            <RemoveFolder Id="shortcut.config" On="uninstall"/>
+                            <RegistryValue Root="HKCU" Key="Software\$(var.PRODUCT_NAME)\Shortcuts" Name="config" Type="integer" Value="1"/>
+                        </Component>
+                        <Component Id="shortcut.log" Guid="{FD94C038-D421-40D8-8690-B102625AA784}">
+                            <Shortcut
+                                Id="shortcut.log"
+                                Name="$(var.PRODUCT_NAME) Log File Directory"
+                                Target="[LOGDIR]"
+                                WorkingDirectory="LOGDIR"/>
+                            <RemoveFolder Id="shortcut.log" On="uninstall"/>
+                            <RegistryValue Root="HKCU" Key="Software\$(var.PRODUCT_NAME)\Shortcuts" Name="log" Type="integer" Value="1"/>
+                        </Component>
+                        <Component Id="shortcut.samplecfg" Guid="{32183788-F4CB-4D15-B58A-0C222C201151}">
+                            <Shortcut
+                                Id="shortcut.samplecfg"
+                                Name="$(var.PRODUCT_NAME) Sample Configuration Files"
+                                Target="[SAMPLECFGDIR]"
+                                WorkingDirectory="SAMPLECFGDIR"/>
+                            <RemoveFolder Id="shortcut.samplecfg" On="uninstall"/>
+                            <RegistryValue Root="HKCU" Key="Software\$(var.PRODUCT_NAME)\Shortcuts" Name="samplecfg" Type="integer" Value="1"/>
+                        </Component>
+                    </Directory>
+
+                    <Directory Id="UtilitiesShortcutFolder" Name="Utilities">
+                        <Component Id="shortcut.bin.tapctl.exe.create.dco" Guid="{383BB8B0-0B7C-46D3-9ED3-3BF9DC4DB798}">
+                            <Shortcut
+                                Id="shortcut.bin.tapctl.exe.create.dco"
+                                Name="Add a new dco-win virtual network adapter"
+                                Target="[BINDIR]tapctl.exe"
+                                Arguments="create --hwid ovpn-dco"
+                                WorkingDirectory="BINDIR"
+                                Icon="tapctl_create.ico"/>
+                            <RemoveFolder Id="shortcut.bin.tapctl.exe.create.dco" On="uninstall"/>
+                            <RegistryValue Root="HKCU" Key="Software\$(var.PRODUCT_NAME)\Shortcuts" Name="bin.tapctl.exe.create.dco" Type="integer" Value="1"/>
+                        </Component>
+                        <Component Id="shortcut.bin.tapctl.exe.create.TAPWindows6" Guid="{F31F1774-326F-419F-B74E-29819E161321}">
+                            <Shortcut
+                                Id="shortcut.bin.tapctl.exe.create.TAPWindows6"
+                                Name="Add a new TAP-Windows6 virtual network adapter"
+                                Target="[BINDIR]tapctl.exe"
+                                Arguments="create --hwid root\$(var.PRODUCT_TAP_WIN_COMPONENT_ID)"
+                                WorkingDirectory="BINDIR"
+                                Icon="tapctl_create.ico"/>
+                            <RemoveFolder Id="shortcut.bin.tapctl.exe.create.TAPWindows6" On="uninstall"/>
+                            <RegistryValue Root="HKCU" Key="Software\$(var.PRODUCT_NAME)\Shortcuts" Name="bin.tapctl.exe.create.TAPWindows6" Type="integer" Value="1"/>
+                        </Component>
+                        <Component Id="shortcut.easyrsa.easyrsa_start.bat" Guid="{FE9645C1-6EF1-4046-895A-4ED5C98E2570}">
+                            <Shortcut
+                                Id="shortcut.easyrsa.easyrsa_start.bat"
+                                Name="Start EasyRSA shell"
+                                Target="[EASYRSADIR]EasyRSA-Start.bat"
+                                WorkingDirectory="EASYRSADIR"/>
+                            <RemoveFolder Id="shortcut.easyrsa.easyrsa_start.bat" On="uninstall"/>
+                            <RegistryValue Root="HKCU" Key="Software\$(var.PRODUCT_NAME)\Shortcuts" Name="easyrsa.easyrsa_start.bat" Type="integer" Value="1"/>
+                        </Component>
+                    </Directory>
+                </Directory>
+            </Directory>
+
+            <Directory Id="DesktopFolder">
+                <Component Id="shortcut.openvpn_gui.exe.desktop" Guid="{B8D9B27E-CCA2-4384-8563-3C80A8FD109B}">
+                    <Shortcut
+                        Id="shortcut.openvpn_gui.exe.desktop"
+                        Name="$(var.PRODUCT_NAME) GUI"
+                        Target="[BINDIR]openvpn-gui.exe"
+                        WorkingDirectory="BINDIR"
+                        Icon="openvpn.ico"/>
+                    <RemoveFolder Id="shortcut.openvpn_gui.exe.desktop" On="uninstall"/>
+                    <RegistryValue Root="HKCU" Key="Software\$(var.PRODUCT_NAME)\Shortcuts" Name="openvpn_gui.exe.desktop" Type="integer" Value="1"/>
+                </Component>
+            </Directory>
+        </Directory>
+
+
+        <!--
+            Registry entries
+        -->
+        <DirectoryRef Id="PRODUCTDIR">
+            <Component Id="reg.path" Guid="{5FF63993-1F41-4EEF-8E04-2C9F10F7C1DC}">
+                <RegistryValue
+                    Root="HKLM"
+                    Key="Software\$(var.PRODUCT_NAME)"
+                    Type="string"
+                    Value="[PRODUCTDIR]"/>
+            </Component>
+            <Component Id="reg.bin_dir" Guid="{E027FA2F-18AD-466E-9943-15CBE6C7C45B}">
+                <RegistryValue
+                    Root="HKLM"
+                    Key="Software\$(var.PRODUCT_NAME)"
+                    Name="bin_dir"
+                    Type="string"
+                    Value="[BINDIR]"/>
+            </Component>
+            <Component Id="reg.config_dir" Guid="{FA8F296E-3808-4861-AEC1-A14062D060AF}">
+                <RegistryValue
+                    Root="HKLM"
+                    Key="Software\$(var.PRODUCT_NAME)"
+                    Name="config_dir"
+                    Type="string"
+                    Value="[CONFIGDIR]"/>
+            </Component>
+            <Component Id="reg.autostart_config_dir" Guid="{5D2C1C1D-F576-41C9-9A1A-8857DC9F1E63}">
+                <RegistryValue
+                    Root="HKLM"
+                    Key="Software\$(var.PRODUCT_NAME)"
+                    Name="autostart_config_dir"
+                    Type="string"
+                    Value="[CONFIGAUTODIR]"/>
+            </Component>
+            <Component Id="reg.config_ext" Guid="{A5CD806D-8E76-4A2F-86E9-B7FDE718088A}">
+                <RegistryValue
+                    Root="HKLM"
+                    Key="Software\$(var.PRODUCT_NAME)"
+                    Name="config_ext"
+                    Type="string"
+                    Value="$(var.CONFIG_EXTENSION)"/>
+            </Component>
+            <Component Id="reg.disable_save_passwords" Guid="{217D5F60-6F8B-48D1-9B7A-67CDC4511A5E}">
+                <RegistryValue
+                    Root="HKLM"
+                    Key="Software\$(var.PRODUCT_NAME)"
+                    Name="disable_save_passwords"
+                    Type="string"
+                    Value="[DISABLESAVEPWD]"/>
+            </Component>
+            <Component Id="reg.exe_path" Guid="{36718C27-DA91-428D-AF1F-71E9325B6AFB}">
+                <RegistryValue
+                    Root="HKLM"
+                    Key="Software\$(var.PRODUCT_NAME)"
+                    Name="exe_path"
+                    Type="string"
+                    Value="[BINDIR]openvpn.exe"/>
+            </Component>
+            <Component Id="reg.log_append" Guid="{BAC3CB98-4C57-4AA3-A4EC-A1D49B8EF90E}">
+                <RegistryValue
+                    Root="HKLM"
+                    Key="Software\$(var.PRODUCT_NAME)"
+                    Name="log_append"
+                    Type="string"
+                    Value="[LOGAPPEND]"/>
+            </Component>
+            <Component Id="reg.log_dir" Guid="{4ED153F2-E679-4B3E-8D6F-BDD0628195CE}">
+                <RegistryValue
+                    Root="HKLM"
+                    Key="Software\$(var.PRODUCT_NAME)"
+                    Name="log_dir"
+                    Type="string"
+                    Value="[LOGDIR]"/>
+            </Component>
+            <Component Id="reg.ovpn_admin_group" Guid="{FCFFC52F-C813-4DC6-9988-F99DB57FE480}">
+                <RegistryValue
+                    Root="HKLM"
+                    Key="Software\$(var.PRODUCT_NAME)"
+                    Name="ovpn_admin_group"
+                    Type="string"
+                    Value="[ADMINGROUP]"/>
+            </Component>
+            <Component Id="reg.priority" Guid="{7D7E99C2-5BDD-4F52-BDE8-666A4403B64F}">
+                <RegistryValue
+                    Root="HKLM"
+                    Key="Software\$(var.PRODUCT_NAME)"
+                    Name="priority"
+                    Type="string"
+                    Value="[PRIORITY]"/>
+            </Component>
+            <Component Id="reg.conf.extension" Guid="{D93FFD42-2380-490A-8764-52AAC4896ED7}">
+                <RegistryValue
+                    Root="HKCR"
+                    Key=".$(var.CONFIG_EXTENSION)"
+                    Type="string"
+                    Value="$(var.PRODUCT_NAME)File"/>
+            </Component>
+            <Component Id="reg.conf.descr" Guid="{4801346D-45CB-4C8D-A4B1-497066AA4557}">
+                <RegistryValue
+                    Root="HKCR"
+                    Key="$(var.PRODUCT_NAME)File"
+                    Type="string"
+                    Value="$(var.PRODUCT_NAME) Config File"/>
+            </Component>
+            <Component Id="reg.conf.verb.default" Guid="{424B0990-09A2-4390-8616-E0A1D8116EFB}">
+                <RegistryValue
+                    Root="HKCR"
+                    Key="$(var.PRODUCT_NAME)File\shell"
+                    Type="string"
+                    Value="import"/>
+            </Component>
+            <Component Id="reg.conf.icon" Guid="{9C61734E-69E5-4638-A400-2AD0517F5AEC}">
+                <RegistryValue
+                    Root="HKCR"
+                    Key="$(var.PRODUCT_NAME)File\DefaultIcon"
+                    Type="string"
+                    Value="[RESDIR]ovpn.ico,0"/>
+            </Component>
+            <Component Id="reg.conf.open.command" Guid="{F11A8A05-AB43-4C06-BF35-C59B77E3F7BB}">
+                <RegistryValue
+                    Root="HKCR"
+                    Key="$(var.PRODUCT_NAME)File\shell\open\command"
+                    Type="string"
+                    Value="&quot;[EDITOR]&quot; &quot;%1&quot;"/>
+            </Component>
+            <Component Id="reg.conf.run" Guid="{32B39844-BBDD-4D10-AD89-64F2A955E101}">
+                <RegistryValue
+                    Root="HKCR"
+                    Key="$(var.PRODUCT_NAME)File\shell\run"
+                    Type="string"
+                    Value="Start $(var.PRODUCT_NAME) on this config file"/>
+            </Component>
+            <Component Id="reg.conf.run.command" Guid="{1F23876D-F1BB-4154-9248-AC1C7700FA99}">
+                <RegistryValue
+                    Root="HKCR"
+                    Key="$(var.PRODUCT_NAME)File\shell\run\command"
+                    Type="string"
+                    Value="&quot;[BINDIR]openvpn.exe&quot; &#45;&#45;pause-exit &#45;&#45;config &quot;%1&quot;"/>
+            </Component>
+            <Component Id="reg.conf.import" Guid="{16E0E503-0F36-4833-8D15-45FC7F8896E7}">
+                <RegistryValue
+                    Root="HKCR"
+                    Key="$(var.PRODUCT_NAME)File\shell\import"
+                    Type="string"
+                    Value="Import into $(var.PRODUCT_NAME)-GUI"/>
+            </Component>
+            <Component Id="reg.conf.import.command" Guid="{6C2D364F-FF04-4419-989D-FB007C992757}">
+                <RegistryValue
+                    Root="HKCR"
+                    Key="$(var.PRODUCT_NAME)File\shell\import\command"
+                    Type="string"
+                    Value="&quot;[BINDIR]openvpn-gui.exe&quot; &#45;&#45;command import &quot;%1&quot;"/>
+            </Component>
+            <Component Id="reg.openvpngui.startup" Guid="{073B129C-665D-4CF6-9E10-91A132C4B4BA}">
+                <RegistryKey
+                    Root="HKCU"
+                    Key="Software\Microsoft\Windows\CurrentVersion\Run"
+                    ForceCreateOnInstall="yes">
+                    <RegistryValue
+                        Name="$(var.PRODUCT_NAME)-GUI"
+                        Type="string"
+                        Value="[BINDIR]openvpn-gui.exe"/>
+                </RegistryKey>
+            </Component>
+            <Component Id="reg.openvpn.plap" Guid="{5359602A-A15C-43AD-B77D-2F23B05475B0}">
+                <RegistryKey
+                    Root="HKLM"
+                    Key="SOFTWARE\Microsoft\Windows\CurrentVersion\Authentication\PLAP Providers\{4fbb8b67-cf02-4982-a7a8-3dd06a2c2ebd}">
+                    <RegistryValue
+                        Type="string"
+                        Value="OpenVPNProvider"/>
+                </RegistryKey>
+               <RegistryKey
+                    Root="HKCR"
+                    Key="CLSID\{4fbb8b67-cf02-4982-a7a8-3dd06a2c2ebd}">
+                    <RegistryValue
+                        Type="string"
+                        Value="OpenVPNProvider"/>
+                    <RegistryKey
+                        Key="InprocServer32">
+                        <RegistryValue
+                            Type="string"
+                            Value="[BINDIR]libopenvpn_plap.dll"/>
+                        <RegistryValue
+                            Name="ThreadingModel"
+                            Type="string"
+                            Value="Apartment"/>
+                    </RegistryKey>
+                </RegistryKey>
+            </Component>
+            <Component Id="reg.wer.localdumps" Guid="{30ED36F3-9D44-4DFA-A51B-34835BA0E7DC}">
+                <CreateFolder/>
+                <RegistryKey
+                    Root="HKLM"
+                    Key="SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps">
+                    <RegistryKey
+                        Key="openvpn.exe"
+                        ForceCreateOnInstall="yes"
+                        ForceDeleteOnUninstall="yes"/>
+                    <RegistryKey
+                        Key="openvpn-gui.exe"
+                        ForceCreateOnInstall="yes"
+                        ForceDeleteOnUninstall="yes"/>
+                    <RegistryKey
+                        Key="openvpnserv.exe"
+                        ForceCreateOnInstall="yes"
+                        ForceDeleteOnUninstall="yes"/>
+                </RegistryKey>
+            </Component>
+
+            <Component Id="reg.event_source" Guid="{7C86D58B-396E-43AE-A016-41C755D61CE8}">
+                <RegistryKey
+                    Root="HKLM"
+                    Key="SYSTEM\CurrentControlSet\Services\EventLog\Application\openvpnserv">
+
+                    <RegistryValue
+                        Type="string"
+                        Name="EventMessageFile"
+                        Value="[BINDIR]openvpnservmsg.dll"
+                        KeyPath="yes"/>
+
+                    <RegistryValue
+                        Type="integer"
+                        Name="TypesSupported"
+                        Value="7" />
+                </RegistryKey>
+            </Component>
+
+            <Component Id="reg.gui_event_source" Guid="{74BDEF69-9840-4526-BC8D-837FE784F85D}">
+                <RegistryKey
+                    Root="HKLM"
+                    Key="SYSTEM\CurrentControlSet\Services\EventLog\Application\OpenVPN GUI">
+
+                    <RegistryValue
+                        Type="string"
+                        Name="EventMessageFile"
+                        Value="[BINDIR]openvpn-gui.exe"
+                        KeyPath="yes"/>
+
+                    <RegistryValue
+                        Type="integer"
+                        Name="TypesSupported"
+                        Value="7" />
+                </RegistryKey>
+            </Component>
+
+            <Component Id="reg.openvpnservice_event_source" Guid="{D2CEB66C-2EC6-4889-89EA-E38940F53E62}">
+                <util:EventSource
+                    Name="OpenVPNService"
+                    Log="Application"
+                    EventMessageFile="%SystemRoot%\Microsoft.NET\Framework\v4.0.30319\EventLogMessages.dll"
+                    SupportsErrors="yes"
+                    SupportsWarnings="yes"
+                    SupportsInformationals="yes"
+                    KeyPath="yes" />
+            </Component>
+        </DirectoryRef>
+
+
+        <!--
+            Configure Active Setup to install HKCU "run on logon" registry entry when other users logs in.
+        -->
+        <Binary
+            Id="ActiveSetupCA.js"
+            SourceFile="script\ActiveSetupCA.js"/>
+
+        <CustomAction Id="EvaluateActiveSetup" BinaryKey="ActiveSetupCA.js" JScriptCall="EvaluateActiveSetup"/>
+        <CustomAction Id="PublishActiveSetup"  BinaryKey="ActiveSetupCA.js" JScriptCall="PublishActiveSetup" Execute="commit" Impersonate="no"/>
+        <InstallExecuteSequence>
+            <Custom Action="EvaluateActiveSetup" After="ProcessComponents"/>
+            <Custom Action="PublishActiveSetup"  After="PublishProduct"/>
+        </InstallExecuteSequence>
+
+        <UI>
+            <ProgressText Action="EvaluateActiveSetup">Evaluating Active Setup components</ProgressText>
+            <ProgressText Action="PublishActiveSetup">Publishing Active Setup components</ProgressText>
+        </UI>
+
+
+        <!--
+            TUN/TAP Driver Installation
+        -->
+        <DirectoryRef Id="PRODUCTDIR">
+            <Merge Id="OvpnDcoMergeModule" Language="0" DiskId="1" SourceFile="!(bindpath.build)$(var.PRODUCT_PLATFORM)\ovpn-dco.msm">
+                <ConfigurationData Name="NETADAPTERCX21_Property" Value="[NETADAPTERCX21]" />
+            </Merge>
+            <Merge Id="TAPWindows6MergeModule" Language="0" DiskId="1" SourceFile="!(bindpath.build)$(var.PRODUCT_PLATFORM)\tap-windows6.msm"/>
+        </DirectoryRef>
+
+        <UI>
+            <ProgressText Action="$(var.PRODUCT_TAP_WIN_COMPONENT_ID)_Evaluate">Evaluating TAP-Windows6 driver</ProgressText>
+            <ProgressText Action="$(var.PRODUCT_TAP_WIN_COMPONENT_ID)_Process">Processing TAP-Windows6 driver</ProgressText>
+            <ProgressText Action="OvpnDco_Evaluate">Evaluating ovpn-dco driver</ProgressText>
+            <ProgressText Action="OvpnDco_Process">Processing ovpn-dco driver</ProgressText>
+            <ProgressText Action="CheckAndScheduleReboot">Checking if reboot is required</ProgressText>
+        </UI>
+
+        <!--
+            TUN/TAP adapters
+        -->
+        <CustomAction Id="EvaluateTUNTAPAdapters"          BinaryKey="libopenvpnmsica.dll" DllEntry="EvaluateTUNTAPAdapters"/>
+        <CustomAction Id="UninstallTUNTAPAdapters"         BinaryKey="libopenvpnmsica.dll" DllEntry="ProcessDeferredAction" Execute="deferred" Impersonate="no"/>
+        <CustomAction Id="UninstallTUNTAPAdaptersCommit"   BinaryKey="libopenvpnmsica.dll" DllEntry="ProcessDeferredAction" Execute="commit"   Impersonate="no"/>
+        <CustomAction Id="UninstallTUNTAPAdaptersRollback" BinaryKey="libopenvpnmsica.dll" DllEntry="ProcessDeferredAction" Execute="rollback" Impersonate="no"/>
+        <CustomAction Id="InstallTUNTAPAdapters"           BinaryKey="libopenvpnmsica.dll" DllEntry="ProcessDeferredAction" Execute="deferred" Impersonate="no"/>
+        <CustomAction Id="InstallTUNTAPAdaptersCommit"     BinaryKey="libopenvpnmsica.dll" DllEntry="ProcessDeferredAction" Execute="commit"   Impersonate="no"/>
+        <CustomAction Id="InstallTUNTAPAdaptersRollback"   BinaryKey="libopenvpnmsica.dll" DllEntry="ProcessDeferredAction" Execute="rollback" Impersonate="no"/>
+        <CustomAction Id="CheckAndScheduleReboot"          BinaryKey="libopenvpnmsica.dll" DllEntry="CheckAndScheduleReboot"/>
+
+        <InstallExecuteSequence>
+            <Custom Action="EvaluateTUNTAPAdapters"           After="ProcessComponents"/>
+            <Custom Action="UninstallTUNTAPAdapters"          After="DeleteServices"/>
+            <Custom Action="UninstallTUNTAPAdaptersCommit"    After="UninstallTUNTAPAdapters"/>
+            <Custom Action="UninstallTUNTAPAdaptersRollback" Before="UninstallTUNTAPAdapters"/>
+            <Custom Action="InstallTUNTAPAdapters"           Before="InstallServices"/>
+            <Custom Action="InstallTUNTAPAdaptersCommit"      After="InstallTUNTAPAdapters"/>
+            <Custom Action="InstallTUNTAPAdaptersRollback"   Before="InstallTUNTAPAdapters"/>
+            <Custom Action="CheckAndScheduleReboot"           After="InstallFinalize"/>
+        </InstallExecuteSequence>
+
+        <UI>
+            <ProgressText
+                Action="EvaluateTUNTAPAdapters">Evaluating TUN/TAP adapters</ProgressText>
+            <ProgressText
+                Action="UninstallTUNTAPAdapters"
+                Template="[1]: [2] [3]">Deleting TUN/TAP adapters</ProgressText>
+            <ProgressText
+                Action="InstallTUNTAPAdapters"
+                Template="[1]: [2] [3] [4]">Creating TUN/TAP adapters</ProgressText>
+            <Error Id="2550">OpenVPNMSICA: [2]</Error>
+            <Error Id="2551">OpenVPNMSICA: [2]  Error [3]: [4]</Error>
+        </UI>
+
+        <CustomTable Id="TUNTAPAdapter">
+            <Column
+                Id="Adapter"
+                Description="Primary key used to identify a particular adapter record."
+                Category="Identifier"
+                Type="string"
+                Width="72"
+                Nullable="no"
+                Localizable="no"
+                PrimaryKey="yes"/>
+
+            <Column
+                Id="DisplayName"
+                Description="Adapter display name, may be localized."
+                Category="Filename"
+                Type="string"
+                Width="255"
+                Nullable="yes"
+                Localizable="yes"/>
+
+            <Column
+                Id="HardwareId"
+                Description="Device hardware ID."
+                Category="Text"
+                Type="string"
+                Width="100"
+                Nullable="no"
+                Localizable="no"/>
+
+            <Column
+                Id="Condition"
+                Description="A conditional that can control whether a TUN/TAP adapter is installed. If the condition is null or evaluates to true, then the adapter is installed when its component is installed. Note: When its component is uninstalled, the TUN/TAP adapter is unconditionally uninstalled."
+                Category="Condition"
+                Type="string"
+                Width="255"
+                Nullable="yes"
+                Localizable="no"/>
+
+            <Column
+                Id="Component_"
+                Description="Foreign key into the Component table denoting the component whose selection gates the the adapter creation/deletion."
+                Category="Identifier"
+                Type="string"
+                Width="72"
+                Nullable="no"
+                Localizable="no"
+                KeyTable="Component"
+                KeyColumn="1"/>
+
+            <Row>
+                <Data Column="Adapter"    >TAPWindows6</Data>
+                <Data Column="DisplayName">TAPWin~6|$(var.PRODUCT_NAME) TAP-Windows6</Data>
+                <Data Column="HardwareId" >root\$(var.PRODUCT_TAP_WIN_COMPONENT_ID)</Data>
+                <Data Column="Condition"  ><![CDATA[NOT TAPWINDOWS6ADAPTERS]]></Data>
+                <Data Column="Component_" >regD8053A2D8D674155AF2620A90720BE55.8D9A59BA_33C1_4CA0_96AF_E7F728DEC8D7</Data>
+            </Row>
+
+            <Row>
+                <Data Column="Adapter"    >ovpndco</Data>
+                <Data Column="DisplayName">ovpn-dco|$(var.PRODUCT_NAME) Data Channel Offload</Data>
+                <Data Column="HardwareId" >ovpn-dco</Data>
+                <Data Column="Condition"  ><![CDATA[NOT OVPNDCOADAPTERS]]></Data>
+                <Data Column="Component_" >shortcut.bin.tapctl.exe.create.dco</Data>
+            </Row>
+        </CustomTable>
+
+
+        <!--
+            Close OpenVPN-GUI before install
+        -->
+        <CustomAction Id="CloseOpenVPNGUI" BinaryKey="libopenvpnmsica.dll" DllEntry="CloseOpenVPNGUI"/>
+        <InstallUISequence>
+            <Custom Action="CloseOpenVPNGUI" After="ProgressPage"/>
+        </InstallUISequence>
+        <UI>
+            <ProgressText Action="CloseOpenVPNGUI">Closing OpenVPN-GUI</ProgressText>
+        </UI>
+
+
+        <!--
+            Launch OpenVPN-GUI after install
+        -->
+        <CustomAction Id="StartOpenVPNGUI" BinaryKey="libopenvpnmsica.dll" DllEntry="StartOpenVPNGUI" Impersonate="yes"/>
+        <UI>
+            <ProgressText Action="StartOpenVPNGUI">Launching OpenVPN-GUI</ProgressText>
+            <!-- Note that the OpenVPN-GUI is launched only when the OpenVPN.GUI.OnLogon feature is being installed. -->
+            <Publish
+                Dialog="ExitPage"
+                Control="Close"
+                Event="DoAction" Value="StartOpenVPNGUI"><![CDATA[$reg.openvpngui.startup=3 AND NOT Installed]]></Publish>
+        </UI>
+
+
+        <!--
+            Features
+        -->
+        <Property Id="INSTALLLEVEL" Value="2"/>
+        <Feature
+            Id="OpenVPN"
+            Title="$(var.PRODUCT_NAME)"
+            Description="User-space components, including openvpn.exe"
+            Level="2"
+            ConfigurableDirectory="PRODUCTDIR"
+            AllowAdvertise="no"
+            Display="expand">
+            <ComponentRef Id="license.txt"/>
+            <ComponentRef Id="bin.vcruntime140.dll"/>
+            <ComponentRef Id="bin.libcrypto_3.dll"/>
+            <ComponentRef Id="bin.libpkcs11_helper_1.dll"/>
+            <ComponentRef Id="bin.libssl_3.dll"/>
+            <ComponentRef Id="bin.ssl.legacy.dll"/>
+            <ComponentRef Id="bin.openvpn.exe"/>
+            <ComponentRef Id="bin.openvpnserv.exe"/>
+            <ComponentRef Id="bin.tapctl.exe"/>
+            <ComponentRef Id="config.README.txt"/>
+            <ComponentRef Id="log.README.txt"/>
+            <ComponentRef Id="res.ovpn.ico"/>
+            <ComponentRef Id="reg.path"/>
+            <ComponentRef Id="reg.bin_dir"/>
+            <ComponentRef Id="reg.config_dir"/>
+            <ComponentRef Id="reg.config_ext"/>
+            <ComponentRef Id="reg.exe_path"/>
+            <ComponentRef Id="reg.log_append"/>
+            <ComponentRef Id="reg.log_dir"/>
+            <ComponentRef Id="reg.ovpn_admin_group"/>
+            <ComponentRef Id="reg.priority"/>
+            <ComponentRef Id="reg.conf.extension"/>
+            <ComponentRef Id="reg.conf.descr"/>
+            <ComponentRef Id="reg.conf.icon"/>
+            <ComponentRef Id="reg.conf.open.command"/>
+            <ComponentRef Id="reg.conf.run"/>
+            <ComponentRef Id="reg.conf.run.command"/>
+            <ComponentRef Id="reg.wer.localdumps"/>
+            <ComponentRef Id="reg.event_source"/>
+            <ComponentRef Id="shortcut.config"/>
+            <ComponentRef Id="shortcut.log"/>
+
+            <Feature
+                Id="OpenVPN.GUI"
+                Title="$(var.PRODUCT_NAME) GUI"
+                Description="GUI by Mathias Sundman"
+                Level="2"
+                ConfigurableDirectory="PRODUCTDIR"
+                AllowAdvertise="no"
+                Display="expand">
+                <ComponentRef Id="bin.openvpn_gui.exe"/>
+                <ComponentRef Id="shortcut.openvpn_gui.exe"/>
+                <ComponentRef Id="shortcut.openvpn_gui.exe.desktop"/>
+                <ComponentRef Id="reg.disable_save_passwords"/>
+                <ComponentRef Id="reg.conf.verb.default"/>
+                <ComponentRef Id="reg.conf.import"/>
+                <ComponentRef Id="reg.conf.import.command"/>
+                <ComponentRef Id="reg.gui_event_source"/>
+
+                <Feature
+                    Id="OpenVPN.GUI.OnLogon"
+                    Title="Launch on User Logon"
+                    Level="2"
+                    ConfigurableDirectory="PRODUCTDIR"
+                    AllowAdvertise="no">
+                    <ComponentRef Id="reg.openvpngui.startup"/>
+                </Feature>
+            </Feature>
+
+            <Feature
+                Id="OpenVPN.Service"
+                Title="$(var.PRODUCT_NAME) Service"
+                Description="Responsible for automatic start of OpenVPN instances"
+                Level="2"
+                ConfigurableDirectory="PRODUCTDIR"
+                AllowAdvertise="no">
+                <Condition Level="0"><![CDATA[NOT NETFRAMEWORK40FULL AND NOT Installed]]></Condition>
+                <ComponentRef Id="bin.openvpnserv2.exe"/>
+                <ComponentRef Id="bin.libopenvpn_plap.dll"/>
+                <ComponentRef Id="bin.openvpn_plap_install.reg"/>
+                <ComponentRef Id="bin.openvpn_plap_uninstall.reg"/>
+                <ComponentRef Id="config_auto.README.txt"/>
+                <ComponentRef Id="reg.autostart_config_dir"/>
+                <ComponentRef Id="LOGDIR.permissions"/>
+                <ComponentRef Id="reg.openvpnservice_event_source"/>
+
+                <Feature
+                    Id="OpenVPN.PLAP.Register"
+                    Title="Enable OpenVPN Pre-Logon Access Provider"
+                    Description="Allows user to provide VPN credentials and connect before logging on."
+                    Level="3"
+                    AllowAdvertise="no">
+                    <ComponentRef Id="reg.openvpn.plap"/>
+                </Feature>
+            </Feature>
+
+            <Feature
+                Id="OpenVPN.Documentation"
+                Title="Documentation"
+                Description="$(var.PRODUCT_NAME) documentation"
+                Level="2"
+                ConfigurableDirectory="DOCDIR"
+                AllowAdvertise="no">
+                <ComponentRef Id="doc.INSTALL_win32.txt"/>
+                <ComponentRef Id="doc.openvpn.8.html"/>
+                <ComponentRef Id="shortcut.doc.INSTALL_win32.txt"/>
+                <ComponentRef Id="shortcut.doc.openvpn.8.html"/>
+                <ComponentRef Id="shortcut.doc.howto.url"/>
+                <ComponentRef Id="shortcut.doc.support.url"/>
+                <ComponentRef Id="shortcut.doc.website.url"/>
+                <ComponentRef Id="shortcut.doc.wiki.url"/>
+            </Feature>
+
+            <Feature
+                Id="OpenVPN.SampleCfg"
+                Title="Configuration Samples"
+                Description="$(var.PRODUCT_NAME) client/server configuration examples"
+                Level="2"
+                ConfigurableDirectory="SAMPLECFGDIR"
+                AllowAdvertise="no">
+                <ComponentRef Id="shortcut.samplecfg"/>
+                <ComponentRef Id="samplecfg.client.$(var.CONFIG_EXTENSION)"/>
+                <ComponentRef Id="samplecfg.server.$(var.CONFIG_EXTENSION)"/>
+            </Feature>
+        </Feature>
+
+        <Feature
+            Id="Drivers"
+            Title="Drivers"
+            Description="TUN/TAP drivers"
+            Level="1"
+            ConfigurableDirectory="PRODUCTDIR"
+            AllowAdvertise="no"
+            Display="expand">
+
+            <Feature
+                Id="Drivers.OvpnDco"
+                Title="Data Channel Offload"
+                Description="The new network driver which implements data channel of the OpenVPN protocol in Windows kernel."
+                Level="0">
+                <MergeRef Id="OvpnDcoMergeModule"/>
+                <ComponentRef Id="shortcut.bin.tapctl.exe.create.dco"/>
+                <Condition Level="1">WIN102004</Condition>
+            </Feature>
+
+            <Feature
+                Id="Drivers.TAPWindows6"
+                Title="TAP-Windows6"
+                Description="TAP-Windows driver (NDIS 6)"
+                Level="1"
+                ConfigurableDirectory="PRODUCTDIR"
+                AllowAdvertise="no">
+                <ComponentRef Id="shortcut.bin.tapctl.exe.create.TAPWindows6"/>
+                <MergeRef Id="TAPWindows6MergeModule"/>
+            </Feature>
+        </Feature>
+
+        <Feature
+            Id="OpenSSL"
+            Title="OpenSSL Utilities"
+            Description="Used for generating public/private key pairs"
+            Level="3"
+            ConfigurableDirectory="PRODUCTDIR"
+            AllowAdvertise="no"
+            Display="expand">
+            <ComponentRef Id="license.txt"/>
+            <ComponentRef Id="bin.openssl.exe"/>
+            <ComponentRef Id="bin.libcrypto_3.dll"/>
+            <ComponentRef Id="bin.libssl_3.dll"/>
+            <ComponentRef Id="bin.ssl.legacy.dll"/>
+
+            <Feature
+                Id="EasyRSA"
+                Title="EasyRSA 3 Certificate Management Scripts"
+                Description="Scripts for X509 certificate management"
+                Level="3"
+                ConfigurableDirectory="EASYRSADIR"
+                AllowAdvertise="no">
+                <ComponentRef Id="easyrsa.changelog"/>
+                <ComponentRef Id="easyrsa.easyrsa"/>
+                <ComponentRef Id="easyrsa.easyrsa_start.bat"/>
+                <ComponentRef Id="easyrsa.openssl_easyrsa.cnf"/>
+                <ComponentRef Id="easyrsa.vars.example"/>
+                <ComponentRef Id="easyrsa.copying.html"/>
+                <ComponentRef Id="easyrsa.readme.html"/>
+                <ComponentRef Id="easyrsa.readme.quickstart.html"/>
+                <ComponentRef Id="easyrsa.copying.md"/>
+                <ComponentRef Id="easyrsa.readme_windows.txt"/>
+
+                <ComponentRef Id="easyrsa.bin.awk.exe"/>
+                <ComponentRef Id="easyrsa.bin.cat.exe"/>
+                <ComponentRef Id="easyrsa.bin.cp.exe"/>
+                <ComponentRef Id="easyrsa.bin.date.exe"/>
+                <ComponentRef Id="easyrsa.bin.diff.exe"/>
+                <ComponentRef Id="easyrsa.bin.grep.exe"/>
+                <ComponentRef Id="easyrsa.bin.ls.exe"/>
+                <ComponentRef Id="easyrsa.bin.md5sum.exe"/>
+                <ComponentRef Id="easyrsa.bin.mkdir.exe"/>
+                <ComponentRef Id="easyrsa.bin.mv.exe"/>
+                <ComponentRef Id="easyrsa.bin.printf.exe"/>
+                <ComponentRef Id="easyrsa.bin.rm.exe"/>
+                <ComponentRef Id="easyrsa.bin.sed.exe"/>
+                <ComponentRef Id="easyrsa.bin.sh.exe"/>
+                <ComponentRef Id="easyrsa.bin.which.exe"/>
+                <ComponentRef Id="easyrsa.bin.easyrsa_shell_init.sh"/>
+
+                <ComponentRef Id="easyrsa.doc.easyrsa_advanced.html"/>
+                <ComponentRef Id="easyrsa.doc.easyrsa_readme.html"/>
+                <ComponentRef Id="easyrsa.doc.easyrsa_upgrade_notes.html"/>
+                <ComponentRef Id="easyrsa.doc.hacking.html"/>
+                <ComponentRef Id="easyrsa.doc.intro_to_pki.html"/>
+
+                <ComponentRef Id="easyrsa.licensing.gpl_2.0.txt"/>
+                <ComponentRef Id="easyrsa.licensing.license_openssl.txt"/>
+                <ComponentRef Id="easyrsa.licensing.mksh_win32.txt"/>
+
+                <ComponentRef Id="easyrsa.x509types.ca"/>
+                <ComponentRef Id="easyrsa.x509types.client"/>
+                <ComponentRef Id="easyrsa.x509types.code_signing"/>
+                <ComponentRef Id="easyrsa.x509types.common"/>
+                <ComponentRef Id="easyrsa.x509types.email"/>
+                <ComponentRef Id="easyrsa.x509types.kdc"/>
+                <ComponentRef Id="easyrsa.x509types.server"/>
+                <ComponentRef Id="easyrsa.x509types.serverclient"/>
+
+                <ComponentRef Id="shortcut.easyrsa.easyrsa_start.bat"/>
+            </Feature>
+        </Feature>
+
+
+        <!--
+            UI
+        -->
+        <InstallUISequence>
+            <Show Dialog="PreparePage"          Before="FindRelatedProducts"/>
+            <!--<Show Dialog="LicenseAgreementPage" Before="SetupTypePage">NOT Installed</Show>-->
+            <Show Dialog="SetupTypePage"        Before="ProgressPage">NOT Installed</Show>
+            <Show Dialog="ResumePage"           Before="ProgressPage">Installed AND (RESUME OR Preselected)</Show>
+            <Show Dialog="MaintenanceTypePage"  Before="ProgressPage">Installed AND NOT RESUME AND NOT Preselected</Show>
+            <Show Dialog="ProgressPage"         Before="ExecuteAction"/>
+
+            <Show Dialog="ExitPage"       OnExit="success"/>
+            <Show Dialog="UserExitPage"   OnExit="cancel"/>
+            <Show Dialog="FatalErrorPage" OnExit="error"/>
+        </InstallUISequence>
+
+        <AdminUISequence>
+            <Show Dialog="PreparePage"           Before="CostInitialize"/>
+            <!--<Show Dialog="LicenseAgreementPage"  Before="AdminInstallPointPage"/>-->
+            <Show Dialog="AdminInstallPointPage" Before="ProgressPage"/>
+            <Show Dialog="ProgressPage"          Before="ExecuteAction"/>
+
+            <Show Dialog="ExitPage"       OnExit="success"/>
+            <Show Dialog="UserExitPage"   OnExit="cancel"/>
+            <Show Dialog="FatalErrorPage" OnExit="error"/>
+        </AdminUISequence>
+    </Product>
+</Wix>

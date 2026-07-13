@@ -1,0 +1,329 @@
+# The name of our workflow
+name: Build
+on:
+  push:
+  pull_request:
+
+permissions:
+  id-token: write   # This is required for requesting the JWT
+  contents: read    # This is required for actions/checkoutjobs
+
+jobs:
+  msvc:
+    strategy:
+      matrix:
+        arch: [x86, amd64, arm64]
+
+    env:
+      CMAKE: cmake.exe
+      WIX: ${{ github.workspace }}\wix\
+      JsignJar: ${{ github.workspace }}\jsign.jar
+      SigningStoreType: GOOGLECLOUD
+      SigningKeyStore: ${{ secrets.GOOGLE_CLOUD_KMS_KEYRING }}
+      SigningStoreKeyName: ${{ secrets.GOOGLE_CLOUD_KMS_KEY }}
+      SigningCertificateFile: ${{ github.workspace }}/certificate.pem
+      VCPKG_BINARY_SOURCES: clear;files,${{ github.workspace }}/vcpkg_cache,readwrite
+
+    name: 'openvpn-build'
+    runs-on: windows-2022
+
+    steps:
+      - name: Checkout openvpn-build
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          fetch-depth: 0
+          submodules: true
+
+      - name: Restore vcpkg cache
+        id: vcpkg-restore
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: "${{ github.workspace }}/vcpkg_cache"
+          key: vcpkg-${{ matrix.arch }}-${{ hashFiles('**/src/openvpn/contrib/vcpkg-manifests/windows/vcpkg.json', '**/src/vcpkg/ports/openssl/vcpkg.json') }}
+          restore-keys: |
+            vcpkg-${{ matrix.arch }}-
+
+      - name: Install vcpkg
+        uses: lukka/run-vcpkg@b1a0dd252f06b9e25b3c022a9a03bd7a427fb6a2 # v11.6
+        with:
+          vcpkgDirectory: '${{ github.workspace }}/src/vcpkg'
+          vcpkgJsonGlob: '**/src/openvpn/contrib/vcpkg-manifests/windows/vcpkg.json'
+
+      - name: Get latest CMake and ninja
+        uses: lukka/get-cmake@f5b8fbb4d77cec1acc5a5f9f0df4beffaf5d98d9 # v4.3.4
+
+      - name: Install rst2html
+        run: python -m pip install --upgrade pip docutils
+
+      - name: Setup MSVC prompt
+        uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1.13.0
+
+      - name: Set up Java
+        uses: actions/setup-java@1bcf9fb12cf4aa7d266a90ae39939e61372fe520 # v5.4.0
+        if: ${{ env.SigningKeyStore != '' }}
+        with:
+          java-version: 17
+          distribution: 'temurin'
+
+      - name: Download Jsign
+        if: ${{ env.SigningKeyStore != '' }}
+        run: |
+          Invoke-WebRequest -Uri "https://github.com/ebourg/jsign/releases/download/6.0/jsign-6.0.jar" -OutFile jsign.jar
+
+      - name: Install Wix 3.14.1
+        run: |
+          Invoke-WebRequest -Uri "https://github.com/wixtoolset/wix3/releases/download/wix3141rtm/wix314-binaries.zip" -OutFile wix.zip
+          Expand-Archive -Path .\wix.zip -DestinationPath wix\bin
+
+      - name: Bump version
+        working-directory: windows-msi
+        if: ${{ ! startsWith(github.ref, 'refs/tags/') }}
+        run: |
+          $NewProductCode = (New-Guid).ToString().ToUpper()
+          $BuildVersion = 10000 + [int]$env:GITHUB_RUN_NUMBER
+          $NewProductVersion = "2.7.$BuildVersion"
+          echo $NewProductCode $NewProductVersion
+          $version_m4 = (Get-Content version.m4)
+          $version_m4 -replace '^define\(\[PRODUCT_CODE\], \[\{(?<ProductCode>.*)\}]\)', "define([PRODUCT_CODE], [{${NewProductCode}}])" `
+            -replace '^define\(\[PRODUCT_VERSION\], \[(.*?)\]\)', "define([PRODUCT_VERSION], [${NewProductVersion}])" | Out-File -Encoding ASCII version.m4
+
+      - name: Authenticate to Google Cloud
+        id: 'auth'
+        uses: 'google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093' # v3
+        if: ${{ env.SigningKeyStore != '' }}
+        with:
+          create_credentials_file: false
+          token_format: 'access_token'
+          workload_identity_provider: ${{ secrets.GOOGLE_CLOUD_WIP }}
+          service_account: ${{ secrets.GOOGLE_CLOUD_SERVICE_ACCOUNT }}
+          access_token_lifetime: '600s'
+
+      - name: Build and Sign
+        working-directory: windows-msi
+        env:
+           SigningStorePass: ${{ steps.auth.outputs.access_token }}
+        if: ${{ env.SigningKeyStore != '' }}
+        run: |
+          echo "${{ secrets.SIGNING_CERTIFICATE }}" >${{ github.workspace }}/certificate.pem
+          ./build-and-package.ps1 -sign -arch ${{ matrix.arch }}
+
+      - name: Build
+        working-directory: windows-msi
+        if: ${{ env.SigningKeyStore == '' }}
+        run: |
+          ./build-and-package.ps1 -arch ${{ matrix.arch }}
+
+      - name: Rename MSI
+        run: |
+          $commit = git -C ./src/openvpn rev-parse --short HEAD
+          $dt = Get-Date -Format "yyyyMMddThhmm"
+          $orig_msi_name = (Get-Item .\windows-msi\image\*-${{ matrix.arch }}.msi).Name
+          $msi_name = $orig_msi_name -replace '^(OpenVPN-.*?)-(${{ matrix.arch }}\.msi)', "`$1+${dt}-${commit}-`$2"
+          mv .\windows-msi\image\$orig_msi_name .\windows-msi\image\$msi_name
+
+      - name: Archive MSI
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          path: ${{ github.workspace }}\windows-msi\image\*-${{ matrix.arch }}.msi
+          archive: false
+
+      - name: Save vcpkg cache
+        if: steps.vcpkg-restore.outputs.cache-hit != 'true'
+        id: vcpkg-save
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: "${{ github.workspace }}/vcpkg_cache"
+          key: ${{ steps.vcpkg-restore.outputs.cache-primary-key }}
+
+  run_tclient_tests:
+    name: Run t_client tests on AWS
+    needs: msvc
+    runs-on: msitest
+    if: ${{ github.repository == 'openvpn/openvpn-build' && github.event_name != 'pull_request' }}
+    env:
+      AWS_REGION : "eu-west-1"
+
+    steps:
+      - name: configure aws credentials
+        uses: aws-actions/configure-aws-credentials@254c19bd240aabef8777f48595e9d2d7b972184b # v6.2.1
+        with:
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Clone openvpn-windows-test repo
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          repository: openvpn/openvpn-windows-test
+          ref: master
+          path: openvpn-windows-test
+
+      - name: Install SSH key for tclient host
+        uses: shimataro/ssh-key-action@87a8f067114a8ce263df83e9ed5c849953548bc3 # v2.8.1
+        with:
+          key: ${{ secrets.SSH_KEY_FOR_TCLIENT_HOST }}
+          known_hosts: unnecessary
+
+      - name: Cleanup old MSIs
+        run:
+          rm -fr msi
+
+      - name: Get MSI
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          pattern: "*-amd64.msi"
+          path: msi
+
+      - name: Run AWS test
+        working-directory: openvpn-windows-test
+        shell: pwsh
+        env:
+          ConfigFile: ${{ secrets.T_CLIENT_INLINE_FILE }}
+        run: |
+          Install-Module -Name AWS.Tools.Installer -Force
+          Install-AWSToolsModule AWS.Tools.EC2 -Force
+          Out-File -FilePath ./t_client.inline -InputObject $Env:ConfigFile
+          .\Start-AWSTest.ps1 -SSH_KEY ~/.ssh/id_rsa -MSI_PATH $(Get-ChildItem ../msi/*.msi | select -ExpandProperty FullName) -CONFIG_FILE ./t_client.inline
+
+      - name: Archive openvpn logs
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: ${{ always() }}
+        with:
+          name: t_client_openvpn_logs
+          path: openvpn-windows-test/openvpn-logs.zip
+
+  upload_msis:
+    needs: run_tclient_tests
+    name: upload-msis
+    runs-on: ubuntu-24.04
+    if: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/master' && github.repository == 'openvpn/openvpn-build' }}
+
+    steps:
+      - name: Install knock
+        run: sudo apt install knockd
+
+      - name: Get artifacts
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          pattern: "*.msi"
+          path: msi
+
+      - name: Knock ports on remote
+        run: knock -d 500 ${{ secrets.MSI_UPLOAD_REMOTE_HOST }} ${{ secrets.MSI_UPLOAD_REMOTE_KNOCK_SEQUENCE }} ; sleep 1
+
+      - name: Copy MSI to remote
+        working-directory: msi
+        run: |
+          set -x
+          eval $(ssh-agent -s)
+          mkdir -v -m 700 $HOME/.ssh
+          ssh-keyscan -H ${{ secrets.MSI_UPLOAD_REMOTE_HOST }} > $HOME/.ssh/known_hosts
+          echo "${{ secrets.MSI_UPLOAD_PRIVATE_KEY }}" > $HOME/.ssh/key
+          chmod 400 $HOME/.ssh/key
+          scp -i $HOME/.ssh/key *.msi/*.msi ${{ secrets.MSI_UPLOAD_USERNAME }}@${{ secrets.MSI_UPLOAD_REMOTE_HOST }}:${{ secrets.MSI_UPLOAD_REMOTE_PATH }}
+
+  debian:
+    strategy:
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+        include:
+          - runner: ubuntu-24.04
+            arch: amd64
+          - runner: ubuntu-24.04-arm
+            arch: arm64
+
+    name: Build Debian packages
+    runs-on: "${{ matrix.runner }}"
+    env:
+      CHROOT_CONF: chroots/chroot.d.tar
+      OPENVPN_CURRENT_TAG: HEAD
+      OPENVPN_DCO_CURRENT_TAG: HEAD
+
+    steps:
+      - name: Checkout openvpn-build
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          fetch-depth: 0
+          submodules: true
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          # for sbuild
+          sudo apt-get install -y sbuild git quilt debhelper dkms dh-dkms
+          # for ./configure && make dist
+          sudo apt-get install -y autoconf automake libcap-ng-dev libssl-dev python3-docutils
+
+      - name: Prepare release files
+        working-directory: release
+        run: |
+          ln -s vars.example vars
+          mkdir ../output
+
+      - name: Create local tag and files
+        working-directory: release
+        if: ${{ ! startsWith(github.ref, 'refs/tags/') }}
+        run: |
+          # we need to have ability to git tag the versions
+          # we do not push those tags
+          git config --global user.name "gha_user"
+          git config --global user.email "gha@openvpn.invalid"
+          export USE_LOCAL_SOURCE=1
+          echo USE_LOCAL_SOURCE=1 >> $GITHUB_ENV
+          ./version-and-tags.sh
+          ./create-release-files.sh
+
+      # So that the caches expire after a while
+      - name: Get Date for cache key
+        id: get-date
+        run: |
+          echo "date=$(/bin/date -u '+%Y%m')" >> $GITHUB_OUTPUT
+
+      - name: Restore cached chroots
+        id: chroots-restore
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: |
+            debian-sbuild/chroots
+          key: chroots-${{ matrix.arch }}-${{ hashFiles(format('**/config/variants.{0}.conf', matrix.arch)) }}-${{ steps.get-date.outputs.date }}
+          restore-keys: |
+            chroots-${{ matrix.arch }}-${{ hashFiles(format('**/config/variants.{0}.conf', matrix.arch)) }}-
+            chroots-${{ matrix.arch }}-
+
+      - name: Prepare environment
+        working-directory: debian-sbuild
+        run: |
+          [ ! -f "$CHROOT_CONF" ] || ( tar -xvf "$CHROOT_CONF" -C chroots; sudo install -m644 chroots/chroot.d/* /etc/schroot/chroot.d/ )
+          sudo chown root:root chroots/*.tar.gz || true
+          scripts/setup.sh
+          sudo scripts/setup_chroots.sh
+          sudo scripts/update-all.sh
+          sudo sbuild-adduser runner
+          tar -cvf "$CHROOT_CONF" -C /etc/schroot/ chroot.d/
+
+      - name: Save chroots
+        if: steps.chroots-restore.outputs.cache-hit != 'true'
+        id: chroots-save
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: |
+            debian-sbuild/chroots
+          key: ${{ steps.chroots-restore.outputs.cache-primary-key }}
+
+      - name: Prepare package build
+        working-directory: debian-sbuild
+        run: |
+          scripts/prepare-all.sh
+
+      # includes work-around for https://github.com/actions/runner-images/issues/9932
+      # (sg and newgrp require password to run)
+      - name: Build packages
+        working-directory: debian-sbuild
+        run: |
+          sudo gpasswd -r sbuild
+          sg sbuild ./scripts/build-all.sh
+
+      - name: Archive packages
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: openvpn-debian-${{ matrix.arch }}
+          path: |
+            output
