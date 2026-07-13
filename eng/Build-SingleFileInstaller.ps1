@@ -38,7 +38,11 @@ $leaked = Get-ChildItem -LiteralPath $PayloadRoot -Recurse -File -ErrorAction Si
     Where-Object { $_.FullName -notlike ((Join-Path $PayloadRoot 'source') + '\*') }
 if ($leaked) { throw "Sensitive user material found in payload: $($leaked[0].FullName)" }
 
-if (-not $OutputPath) { $OutputPath = Join-Path $repoRoot 'dist\数美VPN-Setup.exe' }
+if (-not $OutputPath) {
+    # Keep this script Windows PowerShell 5.1 compatible even when the host ANSI code page is GB2312.
+    $defaultInstallerName = '{0}{1}VPN-Setup.exe' -f [char]0x6570, [char]0x7F8E
+    $OutputPath = Join-Path $repoRoot (Join-Path 'dist' $defaultInstallerName)
+}
 $OutputPath = [IO.Path]::GetFullPath($OutputPath)
 $outputDir = Split-Path -Parent $OutputPath
 if (-not (Test-Path -LiteralPath $outputDir)) { New-Item -ItemType Directory -Path $outputDir -Force | Out-Null }

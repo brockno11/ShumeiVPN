@@ -11,7 +11,7 @@ namespace ShumeiVPN.ServiceHost
         {
             if (args.Any(a => string.Equals(a, "--version", StringComparison.OrdinalIgnoreCase)))
             {
-                Console.WriteLine("ShumeiVPN.Service 1.0.0 / OpenVPN Community 2.7.5");
+                Console.WriteLine("ShumeiVPN.Service 1.0.1 / OpenVPN Community 2.7.5");
                 return 0;
             }
 

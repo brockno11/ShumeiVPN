@@ -14,6 +14,21 @@ if (-not (Test-IsAdmin)) {
     exit
 }
 
+$script:SingleInstanceMutexName = 'Global\ShumeiVPN.Desktop.SingleInstance.v1'
+$script:ActivationEventName = 'Global\ShumeiVPN.Desktop.Activate.v1'
+$createdNewInstance = $false
+$script:SingleInstanceMutex = [Threading.Mutex]::new($true, $script:SingleInstanceMutexName, [ref]$createdNewInstance)
+if (-not $createdNewInstance) {
+    try {
+        $existingActivationEvent = [Threading.EventWaitHandle]::OpenExisting($script:ActivationEventName)
+        [void]$existingActivationEvent.Set()
+        $existingActivationEvent.Dispose()
+    } catch {}
+    $script:SingleInstanceMutex.Dispose()
+    exit
+}
+$script:ActivationEvent = [Threading.EventWaitHandle]::new($false, [Threading.EventResetMode]::AutoReset, $script:ActivationEventName)
+
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 [Windows.Forms.Application]::EnableVisualStyles()
@@ -869,10 +884,69 @@ function Get-ProxyInfo {
     $enabled = [int]$reg.ProxyEnable -eq 1
     $server = [string]$reg.ProxyServer
     $override = [string]$reg.ProxyOverride
-    $hasIshumei = $override -match '\*\.ishumei\.com|ishumei\.com'
+    $overrideEntries = @($override -split ';' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+    $hasWildcard = @($overrideEntries | Where-Object { $_ -ieq '*.ishumei.com' }).Count -gt 0
+    $hasRoot = @($overrideEntries | Where-Object { $_ -ieq 'ishumei.com' }).Count -gt 0
+    $hasIshumei = $hasWildcard -and $hasRoot
     $summary = if ($enabled) { "已开启: $server" } else { '未开启' }
-    $detail = if ($hasIshumei) { 'ishumei 域名已在旁路' } else { 'ishumei 旁路缺失' }
-    return [pscustomobject]@{ Summary = $summary; Detail = $detail; Healthy = (-not $enabled) -or $hasIshumei }
+    $missing = @()
+    if (-not $hasWildcard) { $missing += '*.ishumei.com' }
+    if (-not $hasRoot) { $missing += 'ishumei.com' }
+    $detail = if (-not $enabled) {
+        '系统代理未开启，无需设置旁路'
+    } elseif ($hasIshumei) {
+        'ishumei 域名已在代理旁路'
+    } else {
+        "缺少代理旁路：$($missing -join '、')"
+    }
+    return [pscustomobject]@{
+        Summary = $summary
+        Detail = $detail
+        Healthy = (-not $enabled) -or $hasIshumei
+        Enabled = $enabled
+        MissingEntries = @($missing)
+    }
+}
+
+function Repair-IshumeiProxyBypass {
+    param([switch]$Silent)
+    $regPath = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Internet Settings'
+    $reg = Get-ItemProperty $regPath -ErrorAction Stop
+    if ([int]$reg.ProxyEnable -ne 1) {
+        if (-not $Silent) {
+            [Windows.Forms.MessageBox]::Show('系统代理当前未开启，不需要设置 ishumei 旁路。', '数美VPN', 'OK', 'Information') | Out-Null
+        }
+        return $false
+    }
+
+    $entries = New-Object System.Collections.Generic.List[string]
+    foreach ($entry in @([string]$reg.ProxyOverride -split ';')) {
+        $trimmed = $entry.Trim()
+        if ($trimmed -and -not $entries.Contains($trimmed)) { [void]$entries.Add($trimmed) }
+    }
+    foreach ($required in @('*.ishumei.com', 'ishumei.com')) {
+        if (-not @($entries | Where-Object { $_ -ieq $required })) { [void]$entries.Add($required) }
+    }
+    Set-ItemProperty -Path $regPath -Name ProxyOverride -Value ($entries -join ';') -Type String -ErrorAction Stop
+
+    if (-not ('ShumeiVPN.InternetSettings' -as [type])) {
+        Add-Type @'
+using System.Runtime.InteropServices;
+namespace ShumeiVPN {
+    public static class InternetSettings {
+        [DllImport("wininet.dll", SetLastError = true)]
+        public static extern bool InternetSetOption(System.IntPtr hInternet, int option, System.IntPtr buffer, int bufferLength);
+    }
+}
+'@
+    }
+    [void][ShumeiVPN.InternetSettings]::InternetSetOption([IntPtr]::Zero, 39, [IntPtr]::Zero, 0)
+    [void][ShumeiVPN.InternetSettings]::InternetSetOption([IntPtr]::Zero, 37, [IntPtr]::Zero, 0)
+    Add-Activity '已补全系统代理旁路：*.ishumei.com、ishumei.com。'
+    if (-not $Silent) {
+        [Windows.Forms.MessageBox]::Show('代理旁路已修复。公司 ishumei 域名将绕过本机代理。', '数美VPN', 'OK', 'Information') | Out-Null
+    }
+    return $true
 }
 
 function Get-SiteDiagnostic($site, $runHttp = $true) {
@@ -1487,7 +1561,10 @@ function Show-MainWindow {
     $form.Show()
     $form.WindowState = 'Normal'
     $form.ShowInTaskbar = $true
+    $form.TopMost = $true
     $form.Activate()
+    $form.BringToFront()
+    $form.TopMost = $false
 }
 
 function Hide-MainWindow {
@@ -1497,6 +1574,67 @@ function Hide-MainWindow {
         $script:TrayIcon.ShowBalloonTip(1800, '数美VPN正在后台运行', '可通过任务栏通知区域图标重新打开。', 'Info')
         $script:TrayHintShown = $true
     }
+}
+
+function Show-CloseChoiceDialog {
+    $dialog = New-Object Windows.Forms.Form
+    $dialog.Text = '关闭数美VPN'
+    $dialog.Size = New-Object Drawing.Size(510, 242)
+    $dialog.FormBorderStyle = 'FixedDialog'
+    $dialog.StartPosition = 'CenterParent'
+    $dialog.MaximizeBox = $false
+    $dialog.MinimizeBox = $false
+    $dialog.ShowInTaskbar = $false
+    $dialog.BackColor = [Drawing.Color]::White
+    $dialog.Font = New-Font 9 $false
+    if (Test-Path $script:IconPath) { $dialog.Icon = New-Object Drawing.Icon($script:IconPath) }
+
+    $title = New-Label '您希望数美VPN接下来怎么运行？' 24 22 450 28 13 $true $Colors.Ink
+    $note = New-Label '最小化到后台会保持当前 VPN 连接；退出将断开 VPN 并关闭程序。' 24 58 450 42 9 $false $Colors.Muted
+    $dialog.Controls.Add($title)
+    $dialog.Controls.Add($note)
+
+    $backgroundButton = New-Object Windows.Forms.Button
+    $backgroundButton.Text = '最小化到后台'
+    $backgroundButton.Location = New-Object Drawing.Point(24, 128)
+    $backgroundButton.Size = New-Object Drawing.Size(140, 38)
+    $backgroundButton.BackColor = $Colors.Blue
+    $backgroundButton.ForeColor = [Drawing.Color]::White
+    $backgroundButton.FlatStyle = 'Flat'
+    $backgroundButton.FlatAppearance.BorderSize = 0
+    $backgroundButton.Add_Click({ $dialog.Tag = 'Background'; $dialog.DialogResult = 'OK'; $dialog.Close() })
+
+    $exitButton = New-Object Windows.Forms.Button
+    $exitButton.Text = '退出数美VPN'
+    $exitButton.Location = New-Object Drawing.Point(180, 128)
+    $exitButton.Size = New-Object Drawing.Size(132, 38)
+    $exitButton.FlatStyle = 'Flat'
+    $exitButton.FlatAppearance.BorderColor = $Colors.Border
+    $exitButton.Add_Click({ $dialog.Tag = 'Exit'; $dialog.DialogResult = 'Yes'; $dialog.Close() })
+
+    $cancelButton = New-Object Windows.Forms.Button
+    $cancelButton.Text = '取消'
+    $cancelButton.Location = New-Object Drawing.Point(328, 128)
+    $cancelButton.Size = New-Object Drawing.Size(110, 38)
+    $cancelButton.FlatStyle = 'Flat'
+    $cancelButton.FlatAppearance.BorderColor = $Colors.Border
+    $cancelButton.DialogResult = 'Cancel'
+
+    $dialog.Controls.Add($backgroundButton)
+    $dialog.Controls.Add($exitButton)
+    $dialog.Controls.Add($cancelButton)
+    $dialog.CancelButton = $cancelButton
+    if ([bool]$script:AppSettings.close_to_tray) {
+        $dialog.AcceptButton = $backgroundButton
+        $dialog.Add_Shown({ $backgroundButton.Select() })
+    } else {
+        $dialog.AcceptButton = $exitButton
+        $dialog.Add_Shown({ $exitButton.Select() })
+    }
+    [void]$dialog.ShowDialog($form)
+    $choice = [string]$dialog.Tag
+    $dialog.Dispose()
+    return $choice
 }
 
 $trayShow.Add_Click({ Show-MainWindow })
@@ -1789,6 +1927,16 @@ $remoteCheckButton = New-Button '检测入口 TCP' 112 { Test-Remotes } $true
         [Windows.Forms.MessageBox]::Show($_.Exception.Message, '数美VPN', 'OK', 'Error') | Out-Null
     }
 }))
+[void]$toolButtons.Controls.Add((New-Button '修复代理旁路' 116 {
+    try {
+        [void](Repair-IshumeiProxyBypass)
+        Refresh-ToolBox
+        Refresh-Status
+    } catch {
+        Add-Activity "代理旁路修复失败：$($_.Exception.Message)"
+        [Windows.Forms.MessageBox]::Show($_.Exception.Message, '数美VPN', 'OK', 'Error') | Out-Null
+    }
+}))
 [void]$toolButtons.Controls.Add((New-Button '重新导入配置' 112 { Clear-ImportFiles; Show-ImportPanel }))
 [void]$toolButtons.Controls.Add((New-Button '导出诊断' 90 { Export-DiagnosticReport }))
 
@@ -1808,7 +1956,7 @@ function New-SettingCheckBox($text, $y) {
 }
 
 $settingMinimizeTray = New-SettingCheckBox '最小化窗口时继续在系统托盘后台运行' 82
-$settingCloseTray = New-SettingCheckBox '点击关闭按钮时隐藏到系统托盘' 116
+$settingCloseTray = New-SettingCheckBox '关闭窗口时默认选择“最小化到后台”' 116
 $settingStartMinimized = New-SettingCheckBox '启动数美VPN后直接进入后台' 150
 $settingAutoConnect = New-SettingCheckBox '启动后自动连接当前VPN配置' 184
 $settingStartWindows = New-SettingCheckBox '登录Windows后自动启动数美VPN' 218
@@ -2098,11 +2246,26 @@ $form.Add_Resize({
 
 $form.Add_FormClosing({
     param($sender, $eventArgs)
-    if (-not $script:AllowExit -and $eventArgs.CloseReason -eq 'UserClosing' -and $script:AppSettings.close_to_tray) {
-        $eventArgs.Cancel = $true
-        Hide-MainWindow
+    if (-not $script:AllowExit -and $eventArgs.CloseReason -eq 'UserClosing') {
+        $choice = Show-CloseChoiceDialog
+        if ($choice -eq 'Background') {
+            $eventArgs.Cancel = $true
+            Hide-MainWindow
+        } elseif ($choice -eq 'Exit') {
+            $script:AllowExit = $true
+            if ($script:PrivateEngineMode) { Stop-PrivateEngine }
+        } else {
+            $eventArgs.Cancel = $true
+        }
     }
 })
+
+$activationTimer = New-Object Windows.Forms.Timer
+$activationTimer.Interval = 300
+$activationTimer.Add_Tick({
+    if ($script:ActivationEvent -and $script:ActivationEvent.WaitOne(0)) { Show-MainWindow }
+})
+$activationTimer.Start()
 
 $timer = New-Object Windows.Forms.Timer
 $timer.Interval = 5000
@@ -2116,6 +2279,12 @@ $timer.Start()
 $form.Add_FormClosed({
     Stop-LogWatcher
     if ($script:TrayIcon) { $script:TrayIcon.Visible = $false; $script:TrayIcon.Dispose() }
+    if ($script:ActivationEvent) { $script:ActivationEvent.Dispose(); $script:ActivationEvent = $null }
+    if ($script:SingleInstanceMutex) {
+        try { $script:SingleInstanceMutex.ReleaseMutex() } catch {}
+        $script:SingleInstanceMutex.Dispose()
+        $script:SingleInstanceMutex = $null
+    }
 })
 
 $pollTimer = New-Object Windows.Forms.Timer
@@ -2146,6 +2315,17 @@ $form.Add_Shown({
         Refresh-LogList $true
         Refresh-LogView $true
         Refresh-Status
+        $proxyAtStartup = Get-ProxyInfo
+        if ($proxyAtStartup.Enabled -and -not $proxyAtStartup.Healthy) {
+            try {
+                [void](Repair-IshumeiProxyBypass -Silent)
+                Add-Activity '检测到系统代理，已自动修复 ishumei 域名旁路。'
+                Refresh-ToolBox
+                Refresh-Status
+            } catch {
+                Add-Activity "自动修复代理旁路失败：$($_.Exception.Message)"
+            }
+        }
         if ($script:AppSettings.auto_connect -and -not (Get-VpnIPv4)) { Invoke-ServiceAction 'start' }
         if ($script:AppSettings.start_minimized) { $form.BeginInvoke([Action]{ Hide-MainWindow }) | Out-Null }
     } else {

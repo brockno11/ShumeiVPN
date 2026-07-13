@@ -50,7 +50,7 @@ namespace ShumeiVPN.ServiceHost
             string appRoot = AppDomain.CurrentDomain.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar);
             string dataRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "ShumeiVPN");
             _log = new ServiceLog(Path.Combine(dataRoot, "logs", "service.log"));
-            _log.Info("ShumeiVPN.Service 1.0.0 starting from " + appRoot + ".");
+            _log.Info("ShumeiVPN.Service 1.0.1 starting from " + appRoot + ".");
             _engine = new EngineManager(appRoot, _log);
             _pipe = new PipeServer(HandleRequest, _log);
             _pipe.Start();
