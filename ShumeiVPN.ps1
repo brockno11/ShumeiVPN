@@ -1576,6 +1576,16 @@ function Hide-MainWindow {
     }
 }
 
+function Minimize-MainWindow {
+    if ([bool]$script:AppSettings.minimize_to_tray) {
+        $form.Show()
+        $form.ShowInTaskbar = $true
+        $form.WindowState = 'Minimized'
+    } else {
+        Hide-MainWindow
+    }
+}
+
 function Show-CloseChoiceDialog {
     $dialog = New-Object Windows.Forms.Form
     $dialog.Text = '关闭数美VPN'
@@ -1590,12 +1600,12 @@ function Show-CloseChoiceDialog {
     if (Test-Path $script:IconPath) { $dialog.Icon = New-Object Drawing.Icon($script:IconPath) }
 
     $title = New-Label '您希望数美VPN接下来怎么运行？' 24 22 450 28 13 $true $Colors.Ink
-    $note = New-Label '最小化到后台会保持当前 VPN 连接；退出将断开 VPN 并关闭程序。' 24 58 450 42 9 $false $Colors.Muted
+    $note = New-Label '最小化到任务栏会保留数美VPN图标和当前连接；退出将断开 VPN 并关闭程序。' 24 58 450 42 9 $false $Colors.Muted
     $dialog.Controls.Add($title)
     $dialog.Controls.Add($note)
 
     $backgroundButton = New-Object Windows.Forms.Button
-    $backgroundButton.Text = '最小化到后台'
+    $backgroundButton.Text = '最小化到任务栏'
     $backgroundButton.Location = New-Object Drawing.Point(24, 128)
     $backgroundButton.Size = New-Object Drawing.Size(140, 38)
     $backgroundButton.BackColor = $Colors.Blue
@@ -1955,9 +1965,9 @@ function New-SettingCheckBox($text, $y) {
     return $check
 }
 
-$settingMinimizeTray = New-SettingCheckBox '最小化窗口时继续在系统托盘后台运行' 82
-$settingCloseTray = New-SettingCheckBox '关闭窗口时默认选择“最小化到后台”' 116
-$settingStartMinimized = New-SettingCheckBox '启动数美VPN后直接进入后台' 150
+$settingMinimizeTray = New-SettingCheckBox '最小化后在任务栏保留数美VPN图标' 82
+$settingCloseTray = New-SettingCheckBox '关闭窗口时默认选择“最小化到任务栏”' 116
+$settingStartMinimized = New-SettingCheckBox '启动数美VPN后自动最小化到任务栏' 150
 $settingAutoConnect = New-SettingCheckBox '启动后自动连接当前VPN配置' 184
 $settingStartWindows = New-SettingCheckBox '登录Windows后自动启动数美VPN' 218
 $settingNotifications = New-SettingCheckBox '显示连接状态的系统通知' 252
@@ -2239,8 +2249,12 @@ function Apply-ResponsiveLayout {
 
 $form.Add_Resize({ Apply-ResponsiveLayout })
 $form.Add_Resize({
-    if ($form.WindowState -eq 'Minimized' -and $script:AppSettings.minimize_to_tray) {
-        $form.BeginInvoke([Action]{ Hide-MainWindow }) | Out-Null
+    if ($form.WindowState -eq 'Minimized') {
+        if ([bool]$script:AppSettings.minimize_to_tray) {
+            $form.ShowInTaskbar = $true
+        } else {
+            $form.BeginInvoke([Action]{ Hide-MainWindow }) | Out-Null
+        }
     }
 })
 
@@ -2250,7 +2264,7 @@ $form.Add_FormClosing({
         $choice = Show-CloseChoiceDialog
         if ($choice -eq 'Background') {
             $eventArgs.Cancel = $true
-            Hide-MainWindow
+            Minimize-MainWindow
         } elseif ($choice -eq 'Exit') {
             $script:AllowExit = $true
             if ($script:PrivateEngineMode) { Stop-PrivateEngine }
@@ -2327,7 +2341,7 @@ $form.Add_Shown({
             }
         }
         if ($script:AppSettings.auto_connect -and -not (Get-VpnIPv4)) { Invoke-ServiceAction 'start' }
-        if ($script:AppSettings.start_minimized) { $form.BeginInvoke([Action]{ Hide-MainWindow }) | Out-Null }
+        if ($script:AppSettings.start_minimized) { $form.BeginInvoke([Action]{ Minimize-MainWindow }) | Out-Null }
     } else {
         Show-ImportPanel
     }

@@ -336,7 +336,7 @@ namespace ShumeiVPN.Setup
             {
                 string uninstallScript = Path.Combine(targetDirectory, "Uninstall-ShumeiVPN.ps1");
                 key.SetValue("DisplayName", "数美VPN");
-                key.SetValue("DisplayVersion", "1.0.2");
+                key.SetValue("DisplayVersion", "1.0.3");
                 key.SetValue("Publisher", "数美科技");
                 key.SetValue("InstallLocation", targetDirectory);
                 key.SetValue("DisplayIcon", Path.Combine(targetDirectory, "ShumeiVPN.ico"));

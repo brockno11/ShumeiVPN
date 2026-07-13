@@ -14,8 +14,8 @@ using System.Management.Automation.Runspaces;
 [assembly: AssemblyDescription("数美VPN desktop client, built on OpenVPN Community")]
 [assembly: AssemblyCompany("Shumei")]
 [assembly: AssemblyProduct("数美VPN")]
-[assembly: AssemblyVersion("1.0.2.0")]
-[assembly: AssemblyFileVersion("1.0.2.0")]
+[assembly: AssemblyVersion("1.0.3.0")]
+[assembly: AssemblyFileVersion("1.0.3.0")]
 
 internal static class ShumeiVpnLauncher
 {

@@ -43,7 +43,7 @@ $arguments = @(
 if ($LASTEXITCODE -ne 0) { throw "Service compilation failed with exit code $LASTEXITCODE" }
 
 $version = & $OutputPath --version
-if ($LASTEXITCODE -ne 0 -or $version -notmatch '^ShumeiVPN\.Service 1\.0\.2') {
+if ($LASTEXITCODE -ne 0 -or $version -notmatch '^ShumeiVPN\.Service 1\.0\.3') {
     throw "Unexpected service build output: $version"
 }
 
